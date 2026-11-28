@@ -1,0 +1,16 @@
+package cl.veterinariasanmarcos.veterinaria_backend.model;
+import jakarta.persistence.*;
+import lombok.*;
+import java.time.LocalDateTime;
+import java.math.BigDecimal;
+import java.util.*;
+@Entity @Table(name="compras") @Getter @Setter @NoArgsConstructor
+public class Compra {
+ @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;
+ @ManyToOne(fetch=FetchType.LAZY, optional=false) @JoinColumn(name="usuario_id",nullable=false) private Usuario usuario;
+ @Column(nullable=false) private LocalDateTime fecha;
+ @Column(nullable=false,length=20) private String estado;
+ @Column(nullable=false,precision=19,scale=2) private BigDecimal total;
+ @OneToMany(mappedBy="compra",cascade=CascadeType.ALL) private List<DetalleCompra> detalles=new ArrayList<>();
+ public void agregar(DetalleCompra detalle){ detalle.setCompra(this); detalles.add(detalle); }
+}
