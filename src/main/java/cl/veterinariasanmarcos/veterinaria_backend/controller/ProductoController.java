@@ -39,28 +39,24 @@ public class ProductoController {
     }
 
     @GetMapping
-    @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Listar productos",
-            description = "Requiere sesión vigente; disponible para cualquier rol autenticado.")
+            description = "Listado público del catálogo de productos.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Listado de productos",
                     content = @Content(array = @ArraySchema(
-                            schema = @Schema(implementation = ProductoResponse.class)))),
-            @ApiResponse(responseCode = "401", description = "Sesión inválida")
+                            schema = @Schema(implementation = ProductoResponse.class))))
     })
     public List<ProductoResponse> listar() {
         return productoService.listar();
     }
 
     @GetMapping("/{id}")
-    @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Consultar producto por ID",
-            description = "Requiere sesión vigente; disponible para cualquier rol autenticado.")
+            description = "Consulta pública de un producto del catálogo.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Producto encontrado",
                     content = @Content(schema = @Schema(
                             implementation = ProductoResponse.class))),
-            @ApiResponse(responseCode = "401", description = "Sesión inválida"),
             @ApiResponse(responseCode = "404", description = "Producto no encontrado")
     })
     public ProductoResponse obtenerPorId(

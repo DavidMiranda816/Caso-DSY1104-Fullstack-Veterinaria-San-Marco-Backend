@@ -158,7 +158,10 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/productos",
-                                "/api/productos/**",
+                                "/api/productos/*")
+                        .permitAll()
+                        .requestMatchers(
+                                HttpMethod.GET,
                                 "/api/categorias",
                                 "/api/categorias/**")
                         .authenticated()

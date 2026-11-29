@@ -60,9 +60,25 @@ class CatalogAuthorizationHttpTest {
     private ProductoService productoService;
 
     @Test
-    void catalogReadsRequireAuthentication() throws Exception {
+    void productCatalogCanBeReadWithoutAuthentication() throws Exception {
+        when(productoService.listar()).thenReturn(List.of());
+        when(productoService.obtenerPorId(3L))
+                .thenReturn(ProductoResponse.builder()
+                        .id(3L)
+                        .nombre("Alimento premium")
+                        .categoria("Alimento")
+                        .precio(new BigDecimal("24990"))
+                        .stock(10)
+                        .build());
+
         mockMvc.perform(get("/api/productos"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/productos/3"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void categoryReadsRequireAuthentication() throws Exception {
         mockMvc.perform(get("/api/categorias"))
                 .andExpect(status().isUnauthorized());
     }
