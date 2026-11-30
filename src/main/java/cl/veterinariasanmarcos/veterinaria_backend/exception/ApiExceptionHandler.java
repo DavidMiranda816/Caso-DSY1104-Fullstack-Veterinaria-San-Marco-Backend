@@ -3,12 +3,14 @@ package cl.veterinariasanmarcos.veterinaria_backend.exception;
 import java.util.Map;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
+import jakarta.persistence.OptimisticLockException;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -48,4 +50,11 @@ public class ApiExceptionHandler {
                         "mensaje",
                         "Los datos entran en conflicto con un registro existente"));
     }
+
+    @ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class})
+    public ResponseEntity<Map<String, String>> manejarConcurrencia(Exception exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("mensaje", "La solicitud cambió durante la operación. Actualiza los datos e intenta nuevamente"));
+    }
+
 }
