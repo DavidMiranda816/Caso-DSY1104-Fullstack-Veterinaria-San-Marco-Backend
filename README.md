@@ -18,7 +18,76 @@ El backend permite por defecto solicitudes desde `http://localhost:5173`. Para c
 
 La API permite `GET`, `POST`, `PUT`, `PATCH`, `DELETE` y `OPTIONS`, y las cabeceras `Authorization` y `Content-Type`.
 
-Esta API implementa autenticación (`/api/auth`), administración de usuarios (`/api/usuarios`) y CRUD de productos y categorías (`/api/productos`, `/api/categorias`). El frontend todavía conserva en `localStorage` los clientes y solicitudes; sus endpoints no forman parte de esta integración.
+Esta API implementa autenticación (`/api/auth`), administración de usuarios (`/api/usuarios`) y CRUD de productos y categorías (`/api/productos`, `/api/categorias`). Las solicitudes de citas tienen su contrato en la sección [Solicitudes de citas](#solicitudes-de-citas).
+
+## Solicitudes de citas
+
+El módulo usa exclusivamente la tabla `solicitudes` de [V6](src/main/resources/db/migration/V6__crear_tabla_solicitudes.sql). No mezcla citas con compras o pedidos comerciales. La URL base de Axios termina en `/api`: el servicio debe añadir `/v1/solicitudes`, sin duplicar `/api`.
+
+| Método | Ruta | Acceso | Éxito |
+| --- | --- | --- | --- |
+| POST | `/api/v1/solicitudes` | CLIENTE; propietario obtenido de la autenticación JWT | 201 |
+| GET | `/api/v1/solicitudes` | CLIENTE: propias; RECEPCIONISTA y ADMIN: todas | 200, arreglo |
+| GET | `/api/v1/solicitudes/{id}` | CLIENTE: propia; RECEPCIONISTA y ADMIN: cualquiera | 200 |
+| PATCH | `/api/v1/solicitudes/{id}/estado` | RECEPCIONISTA y ADMIN | 200 |
+| DELETE | `/api/v1/solicitudes/{id}` | Solo ADMIN; eliminación física | 204, sin cuerpo |
+
+Todos requieren Bearer y una cuenta activa. VENDEDOR y ENCARGADO no tienen acceso. Las fichas de pacientes siguen fuera del módulo.
+
+Creación (no admite seleccionar el propietario ni el estado inicial):
+
+```json
+{
+  "mascota": "Firulais",
+  "fechaHora": "2099-11-22T10:30",
+  "motivo": "Consulta general: Control anual"
+}
+```
+
+`mascota` y `motivo` son obligatorios, no vacíos, con máximos de 100 y 500 caracteres. `fechaHora` es obligatoria y estrictamente futura. Las fechas se interpretan en **America/Santiago**, sin sufijo UTC ni desplazamiento. El servidor asigna `PENDIENTE`, el cliente autenticado y las fechas de auditoría. La creación, consulta y actualización devuelven:
+
+```json
+{
+  "id": 15,
+  "tipo": "CITA",
+  "clienteId": 101,
+  "clienteNombre": "Cuenta 101",
+  "clienteCorreo": "cuenta-101@ejemplo.cl",
+  "mascota": "Firulais",
+  "motivo": "Consulta general: Control anual",
+  "fechaHora": "2099-11-22T10:30:00",
+  "fechaCreacion": "2026-11-26T10:00:00",
+  "estado": "PENDIENTE"
+}
+```
+
+Nombre y correo corresponden al usuario actual relacionado, no a una copia histórica. El listado se ordena por fecha de cita e ID ascendentes. No expone contraseñas, la entidad de usuario, la versión ni la fecha interna de actualización.
+
+| Estado actual | Destinos permitidos |
+| --- | --- |
+| PENDIENTE | CONFIRMADA, REPROGRAMADA, CANCELADA |
+| CONFIRMADA | REPROGRAMADA, COMPLETADA, CANCELADA |
+| REPROGRAMADA | CONFIRMADA, CANCELADA |
+| COMPLETADA | Ninguno |
+| CANCELADA | Ninguno |
+
+Para confirmar se envía `{"estado":"CONFIRMADA"}`. Para reprogramar:
+
+```json
+{"estado":"REPROGRAMADA","fechaHora":"2099-12-10T11:45"}
+```
+
+Reprogramar exige fecha futura; proporcionar `fechaHora` para otro estado devuelve **400**. No hay PUT. Completar solo es válido desde CONFIRMADA. Repetir estado o intentar otra transición incompatible devuelve **409**, también para ADMIN. No se imponen reglas de doble reserva o disponibilidad horaria.
+
+Errores: **400** para datos inválidos; **401** sin sesión válida; **403** por rol sin permiso; **404** para solicitud inexistente o ajena a un CLIENTE; **409** para transición incompatible o conflicto de bloqueo optimista. Los errores de negocio y concurrencia mantienen el formato que lee Axios:
+
+```json
+{"mensaje":"La solicitud solo puede completarse cuando está CONFIRMADA"}
+```
+
+`@Version` usa la columna existente `version` para impedir que dos transacciones sobrescriban la misma versión. La entidad gestiona `fechaCreacion` y `fechaActualizacion` en America/Santiago. No se reintentan automáticamente los conflictos. El frontend no envía versión: una acción de una vista antigua se valida contra el estado actual, pero no se detecta toda desactualización si la transición sigue siendo válida. No se garantiza control de versión entre la lectura del navegador y una petición posterior.
+
+Swagger documenta los cinco endpoints con el esquema `bearerAuth`, ejemplos y respuestas HTTP. Las pruebas unitarias y HTTP usan repositorios simulados, sin BD. La prueba de persistencia está **deshabilitada por defecto** y no se ha autorizado su ejecución. Su propuesta aislada requiere MySQL local en `127.0.0.1:3307`, base `solicitudes_api_test`, usuario `solicitudes_test` limitado a esa base y contraseña en `SOLICITUDES_TEST_DB_PASSWORD`. No carga la configuración normal, no utiliza `DB_URL`, mantiene `spring.flyway.enabled=false` y `ddl-auto=validate`. Requiere preparar previamente V1–V7 en esa base local con autorización; la prueba no crea el esquema. Su activación explícita es la propiedad de JVM `solicitudes.integration.enabled=true`. No debe ejecutarse contra AWS ni una base compartida.
 
 ## Tecnologías
 
@@ -81,7 +150,11 @@ Authorization: Bearer <token>
 | `PUT /api/usuarios/{id}` con `rol` | `ADMIN`; acepta `ADMIN`, `RECEPCIONISTA` o `CLIENTE`. Si se omite, conserva el rol. |
 | `GET /api/productos/**`, `GET /api/categorias/**` | Cualquier usuario autenticado y activo |
 | `POST`, `PUT`, `DELETE` en `/api/productos/**` y `/api/categorias/**` | `ADMIN` |
-| Citas y fichas de pacientes | Rutas aún no implementadas; no se conceden permisos hasta que existan sus contratos |
+| `POST /api/v1/solicitudes` | CLIENTE; crea una cita para sí mismo |
+| `GET /api/v1/solicitudes`, `GET /api/v1/solicitudes/{id}` | CLIENTE: solo propias; RECEPCIONISTA y ADMIN: todas |
+| `PATCH /api/v1/solicitudes/{id}/estado` | RECEPCIONISTA y ADMIN; sujetos a las transiciones permitidas |
+| `DELETE /api/v1/solicitudes/{id}` | ADMIN |
+| Fichas de pacientes | Rutas aún no implementadas; no se conceden permisos hasta que existan sus contratos |
 | Rutas no declaradas en la configuración de seguridad | Denegadas por defecto |
 
 ### Roles y diferencias con el frontend
@@ -89,8 +162,8 @@ Authorization: Bearer <token>
 | Rol | Contrato |
 | --- | --- |
 | `ADMIN` | Gestiona usuarios, asigna roles y administra productos y categorías. |
-| `RECEPCIONISTA` | Identificador backend para Recepcionista/Operador. No gestiona usuarios ni modifica el catálogo; las operaciones de citas y fichas indicadas por la matriz aún no tienen endpoints backend. |
-| `CLIENTE` | Identificador canónico del dueño/cliente; no se acepta `DUENO` como alias. Las operaciones de citas e historial propio aún no tienen endpoints backend. |
+| `RECEPCIONISTA` | Identificador backend para Recepcionista/Operador. Consulta citas y cambia sus estados según las reglas de negocio; no elimina citas, gestiona usuarios ni modifica el catálogo. Las fichas de pacientes aún no tienen endpoints backend. |
+| `CLIENTE` | Identificador canónico del dueño/cliente; no se acepta `DUENO` como alias. Crea citas y consulta únicamente sus propias solicitudes. El historial clínico aún no tiene endpoints backend. |
 | `VENDEDOR`, `ENCARGADO` | Roles heredados de otro proyecto; se conservan en la base de datos, pero no se pueden asignar mediante la edición de usuarios ni reciben permisos sobre rutas no declaradas. |
 
 La autorización usa el estado y rol actuales de la cuenta en la base de datos, no los roles incluidos en un JWT anterior. Por eso una cuenta desactivada recibe `401` y un cambio de rol tiene efecto inmediato en las rutas protegidas. El registro público siempre crea `CLIENTE`; el endpoint administrativo crea `ADMIN`.
