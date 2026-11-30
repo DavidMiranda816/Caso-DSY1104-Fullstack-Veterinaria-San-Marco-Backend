@@ -196,6 +196,8 @@ public class SecurityConfig {
                         .hasAnyRole("RECEPCIONISTA", "ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/solicitudes/*")
                         .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/compras")
+                        .authenticated()
                         .anyRequest()
                         .denyAll())
                 .oauth2ResourceServer(oauth -> oauth

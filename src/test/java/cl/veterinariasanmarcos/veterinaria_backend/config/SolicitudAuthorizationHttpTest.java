@@ -31,7 +31,9 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import cl.veterinariasanmarcos.veterinaria_backend.controller.CompraController;
 import cl.veterinariasanmarcos.veterinaria_backend.controller.SolicitudController;
+import cl.veterinariasanmarcos.veterinaria_backend.dto.CompraResponse;
 import cl.veterinariasanmarcos.veterinaria_backend.exception.ApiExceptionHandler;
 import cl.veterinariasanmarcos.veterinaria_backend.mapper.SolicitudMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud;
@@ -39,10 +41,11 @@ import cl.veterinariasanmarcos.veterinaria_backend.model.Solicitud;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Usuario;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.SolicitudRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
+import cl.veterinariasanmarcos.veterinaria_backend.services.CompraService;
 import cl.veterinariasanmarcos.veterinaria_backend.services.SolicitudService;
 
 // Solo MVC, servicio y repositorios simulados: no se carga JPA ni una conexión de BD.
-@WebMvcTest(SolicitudController.class)
+@WebMvcTest({SolicitudController.class, CompraController.class})
 @Import({SecurityConfig.class, SolicitudService.class, SolicitudMapper.class, ApiExceptionHandler.class})
 @TestPropertySource(properties = {
         "spring.config.location=optional:classpath:/solicitudes-http-test-isolated.properties",
@@ -60,6 +63,7 @@ class SolicitudAuthorizationHttpTest {
     @Autowired private JwtEncoder encoder;
     @MockitoBean private SolicitudRepository solicitudes;
     @MockitoBean private UsuarioRepository usuarios;
+    @MockitoBean private CompraService compras;
     private Solicitud solicitud;
 
     @BeforeEach
@@ -99,6 +103,24 @@ class SolicitudAuthorizationHttpTest {
                 .andExpect(status().is(cambio ? 200 : 403));
         mvc.perform(delete(BASE + "/15").header("Authorization", token))
                 .andExpect(status().is(rol.equals("ADMIN") ? 204 : 403));
+    }
+
+    @Test
+    void registrarCompraRequiereSesionYUsaElUsuarioAutenticado() throws Exception {
+        String body = """
+                {"detalles":[{"productoId":"1","nombre":"Collar","cantidad":1,"precioUnitario":1500}]}
+                """;
+        mvc.perform(post("/api/compras").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(compras);
+
+        when(compras.registrar(eq(101L), any())).thenReturn(
+                new CompraResponse(1L, null, "PENDIENTE", null, false, List.of()));
+        mvc.perform(post("/api/compras").header("Authorization", token("CLIENTE"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(1));
+        verify(compras).registrar(eq(101L), any());
     }
 
     @Test
