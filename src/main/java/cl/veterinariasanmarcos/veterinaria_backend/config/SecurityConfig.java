@@ -188,6 +188,8 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/api/usuarios", "/api/usuarios/**")
                         .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/compras")
+                        .hasRole("CLIENTE")
                         .anyRequest()
                         .denyAll())
                 .oauth2ResourceServer(oauth -> oauth
