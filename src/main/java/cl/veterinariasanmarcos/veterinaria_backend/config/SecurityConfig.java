@@ -162,6 +162,11 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
+                                "/api/v1/servicios",
+                                "/api/v1/servicios/*")
+                        .permitAll()
+                        .requestMatchers(
+                                HttpMethod.GET,
                                 "/api/categorias",
                                 "/api/categorias/**")
                         .authenticated()
@@ -179,6 +184,12 @@ public class SecurityConfig {
                                 HttpMethod.DELETE,
                                 "/api/productos/**",
                                 "/api/categorias/**")
+                        .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/servicios")
+                        .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/servicios/**")
+                        .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/servicios/**")
                         .hasRole("ADMIN")
                         .requestMatchers(
                                 "/swagger-ui.html",
