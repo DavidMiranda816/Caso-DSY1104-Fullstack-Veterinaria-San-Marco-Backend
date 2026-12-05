@@ -62,6 +62,11 @@ public class ServicioService {
         s.setEspecies(new LinkedHashSet<>(found)); s.setDuracionMinutos(r.getDuracionMinutos());
         s.setPrecio(r.getPrecio()); s.setObservaciones(r.getObservaciones() == null ? null : r.getObservaciones().trim());
         if (s.getActivo() == null) s.setActivo(true);
+        if (s.getId() == null) {
+            s.setRequiereCoordinacion(Boolean.TRUE.equals(r.getRequiereCoordinacion()));
+        } else if (r.getRequiereCoordinacion() != null) {
+            s.setRequiereCoordinacion(r.getRequiereCoordinacion());
+        }
         return mapper.toResponse(servicios.saveAndFlush(s));
     }
 

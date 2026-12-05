@@ -23,4 +23,6 @@ public class ServicioRequest {
     private BigDecimal precio;
     @Size(max = 1000)
     private String observaciones;
+    @Schema(description = "Indica si requiere coordinación directa con recepción.")
+    private Boolean requiereCoordinacion;
 }

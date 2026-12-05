@@ -32,4 +32,7 @@ public class Servicio {
     @Column(nullable = false)
     @Builder.Default
     private Boolean activo = true;
+    @Column(name = "requiere_coordinacion", nullable = false)
+    @Builder.Default
+    private Boolean requiereCoordinacion = false;
 }

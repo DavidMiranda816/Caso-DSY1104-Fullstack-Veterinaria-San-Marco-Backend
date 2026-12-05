@@ -17,4 +17,5 @@ public class ServicioResponse {
     private BigDecimal precio;
     private String observaciones;
     private Boolean activo;
+    private Boolean requiereCoordinacion;
 }

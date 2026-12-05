@@ -162,6 +162,10 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
+                                "/api/v1/servicios/*/disponibilidad")
+                        .hasAnyRole("CLIENTE", "RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(
+                                HttpMethod.GET,
                                 "/api/v1/servicios",
                                 "/api/v1/servicios/*")
                         .permitAll()

@@ -1,0 +1,104 @@
+package cl.veterinariasanmarcos.veterinaria_backend.services;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import cl.veterinariasanmarcos.veterinaria_backend.dto.DisponibilidadResponse;
+import cl.veterinariasanmarcos.veterinaria_backend.model.HorarioAtencion;
+import cl.veterinariasanmarcos.veterinaria_backend.model.Servicio;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.HorarioAtencionRepository;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.ServicioRepository;
+
+@Service
+@Transactional(readOnly = true)
+public class DisponibilidadService {
+    static final ZoneId ZONA_HORARIA = ZoneId.of("America/Santiago");
+    private static final int INTERVALO_MINUTOS = 15;
+
+    private final ServicioRepository servicios;
+    private final HorarioAtencionRepository horarios;
+    private final Clock clock;
+
+    public DisponibilidadService(ServicioRepository servicios, HorarioAtencionRepository horarios) {
+        this(servicios, horarios, Clock.system(ZONA_HORARIA));
+    }
+
+    DisponibilidadService(ServicioRepository servicios, HorarioAtencionRepository horarios, Clock clock) {
+        this.servicios = servicios;
+        this.horarios = horarios;
+        this.clock = clock.withZone(ZONA_HORARIA);
+    }
+
+    public DisponibilidadResponse consultar(Long servicioId, LocalDate fecha) {
+        if (fecha == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La fecha es obligatoria");
+        }
+
+        LocalDateTime ahora = LocalDateTime.now(clock);
+        if (fecha.isBefore(ahora.toLocalDate())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La fecha no puede ser pasada");
+        }
+
+        Servicio servicio = servicios.findByIdAndActivoTrue(servicioId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Servicio no encontrado"));
+        if (Boolean.TRUE.equals(servicio.getRequiereCoordinacion())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El servicio requiere coordinación directa con recepción");
+        }
+
+        HorarioAtencion horario = horarios.findByDiaSemanaAndActivoTrue(fecha.getDayOfWeek().getValue())
+                .orElse(null);
+        List<LocalTime> horas = horario == null || !Boolean.TRUE.equals(horario.getActivo())
+                ? List.of() : calcularHoras(servicio, horario, fecha, ahora);
+        return DisponibilidadResponse.builder()
+                .servicioId(servicio.getId())
+                .fecha(fecha)
+                .zonaHoraria(ZONA_HORARIA.getId())
+                .duracionMinutos(servicio.getDuracionMinutos())
+                .requiereCoordinacion(false)
+                .disponible(!horas.isEmpty())
+                .disponibilidadReal(false)
+                .horasInicio(horas)
+                .build();
+    }
+
+    private List<LocalTime> calcularHoras(Servicio servicio, HorarioAtencion horario,
+            LocalDate fecha, LocalDateTime ahora) {
+        LocalTime apertura = horario.getHoraApertura();
+        LocalTime cierre = horario.getHoraCierre();
+        if (apertura == null || cierre == null || !apertura.isBefore(cierre)
+                || servicio.getDuracionMinutos() == null || servicio.getDuracionMinutos() <= 0) {
+            return List.of();
+        }
+
+        List<LocalTime> resultado = new ArrayList<>();
+        for (LocalTime inicio = apertura; !inicio.isAfter(cierre); inicio = siguiente(inicio)) {
+            LocalDateTime inicioFechaHora = LocalDateTime.of(fecha, inicio);
+            if (fecha.equals(ahora.toLocalDate()) && !inicioFechaHora.isAfter(ahora)) {
+                continue;
+            }
+            LocalDateTime fin = inicioFechaHora.plusMinutes(servicio.getDuracionMinutos());
+            if (fin.toLocalDate().equals(fecha) && !fin.toLocalTime().isAfter(cierre)) {
+                resultado.add(inicio);
+            }
+            if (inicio.equals(cierre)) {
+                break;
+            }
+        }
+        return resultado;
+    }
+
+    private LocalTime siguiente(LocalTime inicio) {
+        return inicio.plusMinutes(INTERVALO_MINUTOS);
+    }
+}

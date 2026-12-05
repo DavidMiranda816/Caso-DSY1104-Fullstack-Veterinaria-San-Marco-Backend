@@ -1,9 +1,11 @@
 package cl.veterinariasanmarcos.veterinaria_backend.controller;
 
 import java.util.List;
+import java.time.LocalDate;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.format.annotation.DateTimeFormat;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.*;
 import cl.veterinariasanmarcos.veterinaria_backend.services.ServicioService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,7 +20,12 @@ import jakarta.validation.Valid;
 @Tag(name = "Servicios veterinarios", description = "Catálogo público de servicios y administración para ADMIN.")
 public class ServicioController {
     private final ServicioService service;
-    public ServicioController(ServicioService service) { this.service = service; }
+    private final cl.veterinariasanmarcos.veterinaria_backend.services.DisponibilidadService disponibilidadService;
+    public ServicioController(ServicioService service,
+            cl.veterinariasanmarcos.veterinaria_backend.services.DisponibilidadService disponibilidadService) {
+        this.service = service;
+        this.disponibilidadService = disponibilidadService;
+    }
 
     @GetMapping
     @Operation(summary = "Listar servicios", description = "Consulta pública de servicios activos. ADMIN puede incluir inactivos.")
@@ -32,6 +39,24 @@ public class ServicioController {
     @GetMapping("/{id}")
     @Operation(summary = "Consultar servicio", description = "Consulta pública de un servicio activo.")
     public ServicioResponse obtener(@PathVariable Long id) { return service.obtener(id, true); }
+
+    @GetMapping("/{id}/disponibilidad")
+    @io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Consultar disponibilidad base",
+            description = "Solo usuarios autenticados con rol CLIENTE, RECEPCIONISTA o ADMIN. "
+                    + "Usa America/Santiago, intervalos de 15 minutos y la duración persistida del servicio. "
+                    + "La respuesta es teórica y no considera solicitudes existentes.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Horarios base calculados"),
+            @ApiResponse(responseCode = "400", description = "Fecha ausente, inválida o pasada"),
+            @ApiResponse(responseCode = "404", description = "Servicio inexistente o inactivo"),
+            @ApiResponse(responseCode = "409", description = "El servicio requiere coordinación directa con recepción")
+    })
+    public cl.veterinariasanmarcos.veterinaria_backend.dto.DisponibilidadResponse disponibilidad(
+            @PathVariable Long id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
+        return disponibilidadService.consultar(id, fecha);
+    }
 
     @PostMapping
     @SecurityRequirement(name = "bearerAuth")

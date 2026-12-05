@@ -12,6 +12,7 @@ public class ServicioMapper {
                 .categoria(s.getCategoria().getNombre())
                 .especies(s.getEspecies().stream().map(e -> e.getNombre()).sorted(Comparator.naturalOrder()).toList())
                 .duracionMinutos(s.getDuracionMinutos()).precio(s.getPrecio())
-                .observaciones(s.getObservaciones()).activo(s.getActivo()).build();
+                .observaciones(s.getObservaciones()).activo(s.getActivo())
+                .requiereCoordinacion(Boolean.TRUE.equals(s.getRequiereCoordinacion())).build();
     }
 }
