@@ -16,7 +16,7 @@ public class SwaggerConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("API Veterinaria San Marcos")
-                        .version("1.0.0")
+                        .version("v1")
                         .description(
                                 "API REST para autenticación, administración de cuentas y "
                                         + "catálogo de Veterinaria San Marcos. Las operaciones "

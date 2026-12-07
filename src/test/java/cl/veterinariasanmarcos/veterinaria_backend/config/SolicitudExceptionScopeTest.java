@@ -45,7 +45,7 @@ class SolicitudExceptionScopeTest {
 
     @Test
     void jsonIlegibleDeOtroModuloConservaLaResolucionPredeterminada() throws Exception {
-        mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON).content("{"))
+        mvc.perform(post("/api/v1/productos").contentType(MediaType.APPLICATION_JSON).content("{"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().string(""))
                 .andExpect(result -> assertInstanceOf(HttpMessageNotReadableException.class, result.getResolvedException()));
@@ -54,7 +54,7 @@ class SolicitudExceptionScopeTest {
 
     @Test
     void validacionDeOtroModuloConservaElMensajeOriginal() throws Exception {
-        mvc.perform(post("/api/productos").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mvc.perform(post("/api/v1/productos").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.mensaje").value("Datos de entrada inválidos"));
         verifyNoInteractions(productos);
@@ -63,14 +63,14 @@ class SolicitudExceptionScopeTest {
     @Test
     void errorDeNegocioDeOtroModuloConservaCodigoYMensaje() throws Exception {
         when(productos.listar()).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Conflicto de prueba"));
-        mvc.perform(get("/api/productos"))
+        mvc.perform(get("/api/v1/productos"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.mensaje").value("Conflicto de prueba"));
     }
 
     @Test
     void integridadDeOtroModuloConservaEl409Original() throws Exception {
         when(productos.listar()).thenThrow(new DataIntegrityViolationException("Conflicto de prueba"));
-        mvc.perform(get("/api/productos"))
+        mvc.perform(get("/api/v1/productos"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensaje").value("Los datos entran en conflicto con un registro existente"));
     }

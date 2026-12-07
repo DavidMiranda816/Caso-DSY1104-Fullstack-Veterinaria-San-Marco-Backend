@@ -19,7 +19,7 @@ class SecurityConfigCorsTest {
                                 "http://localhost:5173, https://frontend.example")
                         .getCorsConfiguration(
                                 new MockHttpServletRequest(
-                                        "OPTIONS", "/api/auth/login"));
+                                        "OPTIONS", "/api/v1/auth/login"));
 
         assertEquals(
                 List.of("http://localhost:5173", "https://frontend.example"),

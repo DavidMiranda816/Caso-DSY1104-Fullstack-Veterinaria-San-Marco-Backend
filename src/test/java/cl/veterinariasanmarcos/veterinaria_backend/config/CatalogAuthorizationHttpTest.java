@@ -71,15 +71,15 @@ class CatalogAuthorizationHttpTest {
                         .stock(10)
                         .build());
 
-        mockMvc.perform(get("/api/productos"))
+        mockMvc.perform(get("/api/v1/productos"))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/productos/3"))
+        mockMvc.perform(get("/api/v1/productos/3"))
                 .andExpect(status().isOk());
     }
 
     @Test
     void categoryReadsRequireAuthentication() throws Exception {
-        mockMvc.perform(get("/api/categorias"))
+        mockMvc.perform(get("/api/v1/categorias"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -102,20 +102,20 @@ class CatalogAuthorizationHttpTest {
         when(productoService.listar()).thenReturn(List.of());
         when(categoriaService.listar()).thenReturn(List.of());
 
-        mockMvc.perform(get("/api/productos")
+        mockMvc.perform(get("/api/v1/productos")
                         .header("Authorization", "Bearer " + token("8", "CLIENTE")))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/categorias")
+        mockMvc.perform(get("/api/v1/categorias")
                         .header("Authorization", "Bearer " + token("8", "CLIENTE")))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/productos")
+        mockMvc.perform(get("/api/v1/productos")
                         .header("Authorization", "Bearer " + token("10", "RECEPCIONISTA")))
                 .andExpect(status().isOk());
     }
 
     @Test
     void productCreationRequiresAdmin() throws Exception {
-        mockMvc.perform(post("/api/productos")
+        mockMvc.perform(post("/api/v1/productos")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(productJson()))
                 .andExpect(status().isUnauthorized());
@@ -131,7 +131,7 @@ class CatalogAuthorizationHttpTest {
                         .activo(true)
                         .build()));
 
-        mockMvc.perform(post("/api/categorias")
+        mockMvc.perform(post("/api/v1/categorias")
                         .header("Authorization", "Bearer " + token("8", "ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -162,7 +162,7 @@ class CatalogAuthorizationHttpTest {
                         .stock(10)
                         .build());
 
-        mockMvc.perform(post("/api/productos")
+        mockMvc.perform(post("/api/v1/productos")
                         .header("Authorization", "Bearer " + token("9", "CLIENTE"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(productJson()))

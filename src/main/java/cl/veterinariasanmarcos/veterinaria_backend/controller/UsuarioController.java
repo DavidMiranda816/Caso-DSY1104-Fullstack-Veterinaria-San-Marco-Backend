@@ -32,7 +32,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 @RestController
-@RequestMapping("/api/usuarios")
+@RequestMapping("/api/v1/usuarios")
 @SecurityRequirement(name = "bearerAuth")
 @Tag(name = "Administración de usuarios", description = "Operaciones disponibles solo para ADMIN.")
 public class UsuarioController {

@@ -146,39 +146,39 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/auth/admin/**")
+                                "/api/v1/auth/admin/**")
                         .hasRole("ADMIN")
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/auth/registro",
-                                "/api/auth/login")
+                                "/api/v1/auth/registro",
+                                "/api/v1/auth/login")
                         .permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/auth/me")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/me")
                         .authenticated()
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/productos",
-                                "/api/productos/*")
+                                "/api/v1/productos",
+                                "/api/v1/productos/*")
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/categorias",
-                                "/api/categorias/**")
+                                "/api/v1/categorias",
+                                "/api/v1/categorias/**")
                         .authenticated()
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/productos",
-                                "/api/categorias")
+                                "/api/v1/productos",
+                                "/api/v1/categorias")
                         .hasRole("ADMIN")
                         .requestMatchers(
                                 HttpMethod.PUT,
-                                "/api/productos/**",
-                                "/api/categorias/**")
+                                "/api/v1/productos/**",
+                                "/api/v1/categorias/**")
                         .hasRole("ADMIN")
                         .requestMatchers(
                                 HttpMethod.DELETE,
-                                "/api/productos/**",
-                                "/api/categorias/**")
+                                "/api/v1/productos/**",
+                                "/api/v1/categorias/**")
                         .hasRole("ADMIN")
                         .requestMatchers(
                                 "/swagger-ui.html",
@@ -186,9 +186,9 @@ public class SecurityConfig {
                                 "/v3/api-docs",
                                 "/v3/api-docs/**")
                         .permitAll()
-                        .requestMatchers("/api/usuarios", "/api/usuarios/**")
+                        .requestMatchers("/api/v1/usuarios", "/api/v1/usuarios/**")
                         .hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/compras")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/compras")
                         .hasRole("CLIENTE")
                         .requestMatchers(HttpMethod.POST, "/api/v1/solicitudes")
                         .hasRole("CLIENTE")

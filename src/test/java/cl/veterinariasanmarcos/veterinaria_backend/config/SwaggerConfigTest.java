@@ -15,7 +15,7 @@ class SwaggerConfigTest {
         OpenAPI openAPI = new SwaggerConfig().veterinariaSanMarcosOpenAPI();
 
         assertEquals("API Veterinaria San Marcos", openAPI.getInfo().getTitle());
-        assertEquals("1.0.0", openAPI.getInfo().getVersion());
+        assertEquals("v1", openAPI.getInfo().getVersion());
         SecurityScheme bearer = openAPI.getComponents()
                 .getSecuritySchemes()
                 .get("bearerAuth");

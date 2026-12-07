@@ -18,11 +18,11 @@ El backend permite por defecto solicitudes desde `http://localhost:5173`. Para c
 
 La API permite `GET`, `POST`, `PUT`, `PATCH`, `DELETE` y `OPTIONS`, y las cabeceras `Authorization` y `Content-Type`.
 
-Esta API implementa autenticación (`/api/auth`), administración de usuarios (`/api/usuarios`) y CRUD de productos y categorías (`/api/productos`, `/api/categorias`). Las solicitudes de citas tienen su contrato en la sección [Solicitudes de citas](#solicitudes-de-citas).
+Esta API implementa autenticación (`/api/v1/auth`), administración de usuarios (`/api/v1/usuarios`) y CRUD de productos y categorías (`/api/v1/productos`, `/api/v1/categorias`). Las solicitudes de citas tienen su contrato en la sección [Solicitudes de citas](#solicitudes-de-citas).
 
 ## Solicitudes de citas
 
-El módulo usa exclusivamente la tabla `solicitudes` de [V6](src/main/resources/db/migration/V6__crear_tabla_solicitudes.sql). No mezcla citas con compras o pedidos comerciales. La URL base de Axios termina en `/api`: el servicio debe añadir `/v1/solicitudes`, sin duplicar `/api`.
+El módulo usa exclusivamente la tabla `solicitudes` de [V6](src/main/resources/db/migration/V6__crear_tabla_solicitudes.sql). No mezcla citas con compras o pedidos comerciales. La URL base de Axios termina en `/api`: cada servicio debe añadir `/v1` y su ruta correspondiente, sin duplicar `/api`.
 
 | Método | Ruta | Acceso | Éxito |
 | --- | --- | --- | --- |
@@ -109,25 +109,25 @@ El registro público asigna siempre el rol `CLIENTE`. Las operaciones del catál
 
 | Método | Ruta | Función | Acceso |
 | --- | --- | --- | --- |
-| POST | `/api/auth/registro` | Registrar usuario | Público |
-| POST | `/api/auth/login` | Iniciar sesión y obtener JWT | Público |
-| GET | `/api/auth/me` | Revalidar la sesión y consultar el usuario actual | Cualquier usuario autenticado |
-| POST | `/api/auth/admin/registro` | Registrar administrador | ADMIN |
-| POST | `/api/usuarios` | Crear una cuenta de Kaiju con nombre, correo, contraseña y rol | ADMIN |
-| GET | `/api/usuarios` | Listar usuarios | ADMIN |
-| GET | `/api/usuarios/{id}` | Consultar usuario para ficha y edición | ADMIN |
-| PUT | `/api/usuarios/{id}` | Modificar nombre, correo y opcionalmente rol | ADMIN |
-| PATCH | `/api/usuarios/{id}/desactivar` | Desactivar una cuenta | ADMIN |
-| GET | `/api/productos` | Listar productos del catálogo | Usuario autenticado |
-| GET | `/api/productos/{id}` | Consultar producto | Usuario autenticado |
-| POST | `/api/productos` | Crear producto | ADMIN |
-| PUT | `/api/productos/{id}` | Actualizar producto | ADMIN |
-| DELETE | `/api/productos/{id}` | Eliminar producto | ADMIN |
-| GET | `/api/categorias` | Listar categorías | Usuario autenticado |
-| GET | `/api/categorias/{id}` | Consultar categoría | Usuario autenticado |
-| POST | `/api/categorias` | Crear categoría | ADMIN |
-| PUT | `/api/categorias/{id}` | Actualizar categoría | ADMIN |
-| DELETE | `/api/categorias/{id}` | Eliminar categoría | ADMIN |
+| POST | `/api/v1/auth/registro` | Registrar usuario | Público |
+| POST | `/api/v1/auth/login` | Iniciar sesión y obtener JWT | Público |
+| GET | `/api/v1/auth/me` | Revalidar la sesión y consultar el usuario actual | Cualquier usuario autenticado |
+| POST | `/api/v1/auth/admin/registro` | Registrar administrador | ADMIN |
+| POST | `/api/v1/usuarios` | Crear una cuenta de Kaiju con nombre, correo, contraseña y rol | ADMIN |
+| GET | `/api/v1/usuarios` | Listar usuarios | ADMIN |
+| GET | `/api/v1/usuarios/{id}` | Consultar usuario para ficha y edición | ADMIN |
+| PUT | `/api/v1/usuarios/{id}` | Modificar nombre, correo y opcionalmente rol | ADMIN |
+| PATCH | `/api/v1/usuarios/{id}/desactivar` | Desactivar una cuenta | ADMIN |
+| GET | `/api/v1/productos` | Listar productos del catálogo | Usuario autenticado |
+| GET | `/api/v1/productos/{id}` | Consultar producto | Usuario autenticado |
+| POST | `/api/v1/productos` | Crear producto | ADMIN |
+| PUT | `/api/v1/productos/{id}` | Actualizar producto | ADMIN |
+| DELETE | `/api/v1/productos/{id}` | Eliminar producto | ADMIN |
+| GET | `/api/v1/categorias` | Listar categorías | Usuario autenticado |
+| GET | `/api/v1/categorias/{id}` | Consultar categoría | Usuario autenticado |
+| POST | `/api/v1/categorias` | Crear categoría | ADMIN |
+| PUT | `/api/v1/categorias/{id}` | Actualizar categoría | ADMIN |
+| DELETE | `/api/v1/categorias/{id}` | Eliminar categoría | ADMIN |
 
 Los cuerpos coinciden con los formularios administrativos del frontend: un producto recibe `nombre`, `categoria`, `precio` y `stock`; `descripcion` e `imagen` son opcionales para la ficha pública. `categoria` es el nombre en texto que usa actualmente el formulario, no un ID. Una categoría recibe `nombre` y `descripcion`. Las respuestas agregan el `id` numérico generado por el backend.
 
@@ -141,15 +141,15 @@ Authorization: Bearer <token>
 
 | Operación | Acceso |
 | --- | --- |
-| `POST /api/auth/registro` | Público; el servidor asigna `CLIENTE` |
-| `POST /api/auth/login` | Público |
-| `GET /api/auth/me` | Cualquier usuario autenticado y activo |
-| `POST /api/auth/admin/registro` | `ADMIN` |
-| `POST /api/usuarios`, `GET /api/usuarios`, `GET /api/usuarios/{id}` | `ADMIN` |
-| `PUT /api/usuarios/{id}`, `PATCH /api/usuarios/{id}/desactivar` | `ADMIN` |
-| `PUT /api/usuarios/{id}` con `rol` | `ADMIN`; acepta `ADMIN`, `RECEPCIONISTA` o `CLIENTE`. Si se omite, conserva el rol. |
-| `GET /api/productos/**`, `GET /api/categorias/**` | Cualquier usuario autenticado y activo |
-| `POST`, `PUT`, `DELETE` en `/api/productos/**` y `/api/categorias/**` | `ADMIN` |
+| `POST /api/v1/auth/registro` | Público; el servidor asigna `CLIENTE` |
+| `POST /api/v1/auth/login` | Público |
+| `GET /api/v1/auth/me` | Cualquier usuario autenticado y activo |
+| `POST /api/v1/auth/admin/registro` | `ADMIN` |
+| `POST /api/v1/usuarios`, `GET /api/v1/usuarios`, `GET /api/v1/usuarios/{id}` | `ADMIN` |
+| `PUT /api/v1/usuarios/{id}`, `PATCH /api/v1/usuarios/{id}/desactivar` | `ADMIN` |
+| `PUT /api/v1/usuarios/{id}` con `rol` | `ADMIN`; acepta `ADMIN`, `RECEPCIONISTA` o `CLIENTE`. Si se omite, conserva el rol. |
+| `GET /api/v1/productos/**`, `GET /api/v1/categorias/**` | Cualquier usuario autenticado y activo |
+| `POST`, `PUT`, `DELETE` en `/api/v1/productos/**` y `/api/v1/categorias/**` | `ADMIN` |
 | `POST /api/v1/solicitudes` | CLIENTE; crea una cita para sí mismo |
 | `GET /api/v1/solicitudes`, `GET /api/v1/solicitudes/{id}` | CLIENTE: solo propias; RECEPCIONISTA y ADMIN: todas |
 | `PATCH /api/v1/solicitudes/{id}/estado` | RECEPCIONISTA y ADMIN; sujetos a las transiciones permitidas |
@@ -176,19 +176,19 @@ El registro público no requiere autenticación. Si Postman conserva un token in
 
 ## Cliente móvil Kaiju Inventory
 
-[Kaiju Inventory](https://github.com/DavidMiranda816/Caso_DSY1105_Aplicaciones_Moviles_KAIJU) usa esta misma API. Enviando el JWT de un administrador a `POST /api/usuarios`, puede crear cuentas con `rol` igual a `ADMIN`, `VENDEDOR` o `ENCARGADO`. La migración V2 habilita los dos últimos roles. El registro público de Veterinaria sigue asignando `CLIENTE`.
+[Kaiju Inventory](https://github.com/DavidMiranda816/Caso_DSY1105_Aplicaciones_Moviles_KAIJU) usa esta misma API. Enviando el JWT de un administrador a `POST /api/v1/usuarios`, puede crear cuentas con `rol` igual a `ADMIN`, `VENDEDOR` o `ENCARGADO`. La migración V2 habilita los dos últimos roles. El registro público de Veterinaria sigue asignando `CLIENTE`.
 
-Kaiju usa `PUT /api/usuarios/{id}` para editar el nombre y el correo y `PATCH /api/usuarios/{id}/desactivar` para dar de baja la cuenta. Una cuenta desactivada sale del listado de cuentas activas de Kaiju y pierde el acceso.
+Kaiju usa `PUT /api/v1/usuarios/{id}` para editar el nombre y el correo y `PATCH /api/v1/usuarios/{id}/desactivar` para dar de baja la cuenta. Una cuenta desactivada sale del listado de cuentas activas de Kaiju y pierde el acceso.
 
 ## Primer administrador
 
-El primer administrador se habilita manualmente para evitar que el registro público permita asignar privilegios. Primero registra una cuenta de confianza mediante `POST /api/auth/registro`. Un operador autorizado con acceso a la base de datos debe asignarle el rol:
+El primer administrador se habilita manualmente para evitar que el registro público permita asignar privilegios. Primero registra una cuenta de confianza mediante `POST /api/v1/auth/registro`. Un operador autorizado con acceso a la base de datos debe asignarle el rol:
 
 ```sql
 UPDATE usuarios SET rol = 'ADMIN' WHERE correo = 'correo-de-confianza';
 ```
 
-Luego inicia sesión nuevamente con esa cuenta para obtener un token que incluya el rol `ADMIN`. Los administradores existentes pueden crear otros con `POST /api/auth/admin/registro` o asignar roles canónicos al editar una cuenta.
+Luego inicia sesión nuevamente con esa cuenta para obtener un token que incluya el rol `ADMIN`. Los administradores existentes pueden crear otros con `POST /api/v1/auth/admin/registro` o asignar roles canónicos al editar una cuenta.
 
 ## Configuración y ejecución
 
