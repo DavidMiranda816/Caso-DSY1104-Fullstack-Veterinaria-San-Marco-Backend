@@ -113,12 +113,12 @@ public class SolicitudController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Eliminar una cita", description = "Solo ADMIN. Elimina físicamente la solicitud con control de versión.")
+    @Operation(summary = "Cancelar una cita administrativamente", description = "Solo ADMIN. Cancela lógicamente la solicitud, conserva su historial y comprobante, y libera su horario. La operación es idempotente para solicitudes ya CANCELADA.")
     @ApiResponses({
-            @ApiResponse(responseCode = "204", description = "Solicitud eliminada", content = @Content),
+            @ApiResponse(responseCode = "204", description = "Solicitud cancelada o ya cancelada", content = @Content),
             @ApiResponse(responseCode = "404", description = "Solicitud inexistente", content = @Content),
-            @ApiResponse(responseCode = "409", description = "La solicitud cambió durante la eliminación",
-                    content = @Content(examples = @ExampleObject(value = "{\"mensaje\":\"La solicitud cambió durante la operación. Actualiza los datos e intenta nuevamente\"}")))
+            @ApiResponse(responseCode = "409", description = "La solicitud está completada o cambió durante la operación",
+                    content = @Content(examples = @ExampleObject(value = "{\"mensaje\":\"No se puede cancelar una solicitud en estado COMPLETADA\"}")))
     })
     public ResponseEntity<Void> eliminar(@PathVariable Long id, Authentication authentication) {
         solicitudService.eliminar(id, authentication);

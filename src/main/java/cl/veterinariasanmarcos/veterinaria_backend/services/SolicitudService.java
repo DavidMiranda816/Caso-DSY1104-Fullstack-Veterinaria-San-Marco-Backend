@@ -156,6 +156,9 @@ public class SolicitudService {
 
         adquirirBloqueo();
         Solicitud solicitud = buscarParaEscritura(id);
+        if (request.getEstado() == EstadoSolicitud.CANCELADA) {
+            return mapper.toResponse(cancelar(solicitud));
+        }
         if (!solicitud.getEstado().permite(request.getEstado())) {
             String mensaje = request.getEstado() == EstadoSolicitud.COMPLETADA
                     ? "La solicitud solo puede completarse cuando está CONFIRMADA"
@@ -187,8 +190,19 @@ public class SolicitudService {
     public void eliminar(Long id, Authentication authentication) {
         exigirRol(authentication, "ADMIN");
         adquirirBloqueo();
-        solicitudes.delete(buscarParaEscritura(id));
-        solicitudes.flush();
+        cancelar(buscarParaEscritura(id));
+    }
+
+    private Solicitud cancelar(Solicitud solicitud) {
+        if (solicitud.getEstado() == EstadoSolicitud.CANCELADA) {
+            return solicitud;
+        }
+        if (!solicitud.getEstado().permite(EstadoSolicitud.CANCELADA)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "No se puede cancelar una solicitud en estado " + solicitud.getEstado());
+        }
+        solicitud.setEstado(EstadoSolicitud.CANCELADA);
+        return solicitudes.saveAndFlush(solicitud);
     }
 
     private Solicitud buscarParaEscritura(Long id) {

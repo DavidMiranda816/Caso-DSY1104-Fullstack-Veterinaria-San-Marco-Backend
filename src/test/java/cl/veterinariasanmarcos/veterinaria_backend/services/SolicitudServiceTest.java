@@ -156,15 +156,21 @@ class SolicitudServiceTest {
         Solicitud solicitud = solicitud(origen);
         when(solicitudes.findById(15L)).thenReturn(Optional.of(solicitud));
         var request = cambio(destino);
-        boolean permitida = switch (origen) {
+        boolean idempotente = origen == EstadoSolicitud.CANCELADA && destino == EstadoSolicitud.CANCELADA;
+        boolean permitida = idempotente || switch (origen) {
             case PENDIENTE -> List.of(EstadoSolicitud.CONFIRMADA, EstadoSolicitud.REPROGRAMADA, EstadoSolicitud.CANCELADA).contains(destino);
             case CONFIRMADA -> List.of(EstadoSolicitud.REPROGRAMADA, EstadoSolicitud.COMPLETADA, EstadoSolicitud.CANCELADA).contains(destino);
             case REPROGRAMADA -> List.of(EstadoSolicitud.CONFIRMADA, EstadoSolicitud.CANCELADA).contains(destino);
             case COMPLETADA, CANCELADA -> false;
         };
         if (permitida) {
-            when(solicitudes.saveAndFlush(solicitud)).thenReturn(solicitud);
+            if (!idempotente) {
+                when(solicitudes.saveAndFlush(solicitud)).thenReturn(solicitud);
+            }
             assertEquals(destino, service.cambiarEstado(15L, request, actor("RECEPCIONISTA")).getEstado());
+            if (idempotente) {
+                verify(solicitudes, never()).saveAndFlush(any());
+            }
             if (destino == EstadoSolicitud.REPROGRAMADA) {
                 assertEquals(request.getFechaHora(), solicitud.getFechaHora());
             }
@@ -246,13 +252,35 @@ class SolicitudServiceTest {
     }
 
     @Test
-    void eliminarCargaLaEntidadYHaceFlushParaControlarVersion() {
+    void eliminarCancelaLogicamenteYHaceFlushParaControlarVersion() {
         Solicitud solicitud = solicitud(EstadoSolicitud.PENDIENTE);
         when(solicitudes.findById(15L)).thenReturn(Optional.of(solicitud));
         service.eliminar(15L, actor("ADMIN"));
         var orden = inOrder(solicitudes);
-        orden.verify(solicitudes).delete(solicitud);
-        orden.verify(solicitudes).flush();
+        assertEquals(EstadoSolicitud.CANCELADA, solicitud.getEstado());
+        orden.verify(solicitudes).saveAndFlush(solicitud);
+        verify(solicitudes, never()).delete(any());
+    }
+
+    @Test
+    void eliminarCitaYaCanceladaEsIdempotente() {
+        Solicitud solicitud = solicitud(EstadoSolicitud.CANCELADA);
+        when(solicitudes.findById(15L)).thenReturn(Optional.of(solicitud));
+
+        service.eliminar(15L, actor("ADMIN"));
+
+        verify(solicitudes, never()).saveAndFlush(any());
+        verify(solicitudes, never()).delete(any());
+    }
+
+    @Test
+    void eliminarCitaCompletadaDevuelve409() {
+        Solicitud solicitud = solicitud(EstadoSolicitud.COMPLETADA);
+        when(solicitudes.findById(15L)).thenReturn(Optional.of(solicitud));
+
+        assertStatus(HttpStatus.CONFLICT, () -> service.eliminar(15L, actor("ADMIN")));
+        verify(solicitudes, never()).saveAndFlush(any());
+        verify(solicitudes, never()).delete(any());
     }
 
     @Test

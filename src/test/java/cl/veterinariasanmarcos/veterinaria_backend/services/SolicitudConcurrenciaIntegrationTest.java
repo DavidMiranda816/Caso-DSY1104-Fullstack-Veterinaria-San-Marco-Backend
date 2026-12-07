@@ -116,6 +116,49 @@ class SolicitudConcurrenciaIntegrationTest {
                 request(LocalDateTime.of(2099, 11, 23, 10, 45)));
     }
 
+    @Test
+    void cancelacionYReservaConcurrentesConservanUnaSolaOcupacionActiva() throws Exception {
+        Long originalId = service.crear(request(LocalDateTime.of(2099, 11, 23, 10, 30)), actor()).getId();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch inicio = new CountDownLatch(1);
+        try {
+            Future<Boolean> cancelacion = executor.submit(() -> intentarCancelar(originalId, inicio));
+            Future<Boolean> reserva = executor.submit(() -> intentarReservar(request(LocalDateTime.of(2099, 11, 23, 10, 30)), inicio));
+            inicio.countDown();
+            assertTrue(cancelacion.get(10, TimeUnit.SECONDS));
+            boolean reservaExitosa = reserva.get(10, TimeUnit.SECONDS);
+
+            List<cl.veterinariasanmarcos.veterinaria_backend.model.Solicitud> citas =
+                    solicitudes.findByClienteIdOrderByFechaHoraAscIdAsc(cliente.getId());
+            assertEquals(cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud.CANCELADA,
+                    solicitudes.findById(originalId).orElseThrow().getEstado());
+            assertEquals(reservaExitosa ? 2 : 1, citas.size());
+            assertEquals(1, citas.stream().filter(cita -> cita.getEstado() != cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud.CANCELADA).count());
+        } finally {
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void dosCancelacionesConcurrentesConservanLaMismaFilaCancelada() throws Exception {
+        Long id = service.crear(request(LocalDateTime.of(2099, 11, 23, 10, 30)), actor()).getId();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch inicio = new CountDownLatch(1);
+        try {
+            Future<Boolean> primera = executor.submit(() -> intentarCancelar(id, inicio));
+            Future<Boolean> segunda = executor.submit(() -> intentarCancelar(id, inicio));
+            inicio.countDown();
+            assertTrue(primera.get(10, TimeUnit.SECONDS));
+            assertTrue(segunda.get(10, TimeUnit.SECONDS));
+            assertEquals(cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud.CANCELADA,
+                    solicitudes.findById(id).orElseThrow().getEstado());
+        } finally {
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
     private void ejecutarConcurrentemente(SolicitudRequest primera, SolicitudRequest segunda) throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         CountDownLatch inicio = new CountDownLatch(1);
@@ -142,6 +185,23 @@ class SolicitudConcurrenciaIntegrationTest {
             assertEquals(409, exception.getStatusCode().value());
             return false;
         }
+    }
+
+    private boolean intentarReservar(SolicitudRequest request, CountDownLatch inicio) throws InterruptedException {
+        inicio.await(10, TimeUnit.SECONDS);
+        try {
+            service.crear(request, actor());
+            return true;
+        } catch (ResponseStatusException exception) {
+            assertEquals(409, exception.getStatusCode().value());
+            return false;
+        }
+    }
+
+    private boolean intentarCancelar(Long id, CountDownLatch inicio) throws InterruptedException {
+        inicio.await(10, TimeUnit.SECONDS);
+        service.eliminar(id, new TestingAuthenticationToken("999", null, "ROLE_ADMIN"));
+        return true;
     }
 
     private SolicitudRequest request(LocalDateTime fechaHora) {

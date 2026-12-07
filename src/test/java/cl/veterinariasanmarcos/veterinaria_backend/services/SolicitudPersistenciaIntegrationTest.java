@@ -128,7 +128,7 @@ class SolicitudPersistenciaIntegrationTest {
     }
 
     @Test
-    void persisteRelacionFechasEstadoVersionYEliminaSinBorrarUsuario() {
+    void persisteRelacionFechasEstadoVersionYCancelaSinBorrarUsuario() {
         Long id = crearCita();
         EntityManager em = entityManagerFactory.createEntityManager();
         try {
@@ -156,7 +156,22 @@ class SolicitudPersistenciaIntegrationTest {
             assertEquals(creacion, guardada.getFechaCreacion());
             assertFalse(guardada.getFechaActualizacion().isBefore(creacion));
             service.eliminar(id, actor("ADMIN"));
-            assertFalse(solicitudes.existsById(id));
+            em.clear();
+            Solicitud cancelada = em.find(Solicitud.class, id);
+            assertNotNull(cancelada);
+            assertEquals(EstadoSolicitud.CANCELADA, cancelada.getEstado());
+            assertEquals("Firulais", cancelada.getMascota());
+            assertEquals("Consulta integración", cancelada.getServicioNombreHistorico());
+            long versionCancelada = cancelada.getVersion();
+            service.eliminar(id, actor("ADMIN"));
+            em.clear();
+            Solicitud canceladaRepetida = em.find(Solicitud.class, id);
+            assertEquals(EstadoSolicitud.CANCELADA, canceladaRepetida.getEstado());
+            assertEquals(versionCancelada, canceladaRepetida.getVersion());
+            assertEquals(id, service.obtenerPorId(id, actor("ADMIN")).getId());
+            assertEquals(EstadoSolicitud.CANCELADA, service.obtenerPorId(id, actor("ADMIN")).getEstado());
+            Long nuevaId = crearCita();
+            assertNotEquals(id, nuevaId);
             assertTrue(usuarios.existsById(cliente.getId()));
         } finally {
             em.close();
@@ -188,7 +203,7 @@ class SolicitudPersistenciaIntegrationTest {
     }
 
     @Test
-    void eliminarConVersionAntiguaNoBorraUnaCitaModificada() {
+    void cancelarConVersionAntiguaNoModificaUnaCitaModificada() {
         Long id = crearCita();
         EntityManager antigua = entityManagerFactory.createEntityManager();
         try {
@@ -197,10 +212,10 @@ class SolicitudPersistenciaIntegrationTest {
             var cambio = new SolicitudEstadoRequest();
             cambio.setEstado(EstadoSolicitud.CONFIRMADA);
             service.cambiarEstado(id, cambio, actor("ADMIN"));
-            antigua.remove(desactualizada);
+            desactualizada.setEstado(EstadoSolicitud.CANCELADA);
             assertThrows(jakarta.persistence.OptimisticLockException.class, antigua::flush);
             antigua.getTransaction().rollback();
-            assertTrue(solicitudes.existsById(id));
+            assertEquals(EstadoSolicitud.CONFIRMADA, solicitudes.findById(id).orElseThrow().getEstado());
         } finally {
             cerrar(antigua);
         }

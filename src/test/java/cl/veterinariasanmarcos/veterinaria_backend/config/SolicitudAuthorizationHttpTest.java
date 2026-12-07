@@ -248,7 +248,7 @@ class SolicitudAuthorizationHttpTest {
         mvc.perform(patch(BASE + "/15/estado").header("Authorization", token)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"CONFIRMADA\"}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.mensaje", containsString("Actualiza")));
-        doThrow(new ObjectOptimisticLockingFailureException(Solicitud.class, 15L)).when(solicitudes).flush();
+        doThrow(new ObjectOptimisticLockingFailureException(Solicitud.class, 15L)).when(solicitudes).saveAndFlush(any());
         mvc.perform(delete(BASE + "/15").header("Authorization", token))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.mensaje", containsString("Actualiza")));
     }
