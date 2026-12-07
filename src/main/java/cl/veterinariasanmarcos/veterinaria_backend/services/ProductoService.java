@@ -17,6 +17,8 @@ import cl.veterinariasanmarcos.veterinaria_backend.repository.ProductoRepository
 @Transactional
 public class ProductoService {
 
+    private static final int STOCK_CRITICO_MAXIMO = 5;
+
     private final ProductoRepository productoRepository;
     private final ProductoMapper productoMapper;
 
@@ -30,6 +32,15 @@ public class ProductoService {
     @Transactional(readOnly = true)
     public List<ProductoResponse> listar() {
         return productoRepository.findAll().stream()
+                .map(productoMapper::toResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProductoResponse> listarCriticos() {
+        return productoRepository
+                .findByStockLessThanEqualOrderByStockAscIdAsc(STOCK_CRITICO_MAXIMO)
+                .stream()
                 .map(productoMapper::toResponse)
                 .toList();
     }

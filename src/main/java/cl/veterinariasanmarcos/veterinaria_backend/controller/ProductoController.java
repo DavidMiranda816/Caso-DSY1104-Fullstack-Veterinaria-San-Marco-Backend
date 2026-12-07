@@ -50,6 +50,23 @@ public class ProductoController {
         return productoService.listar();
     }
 
+    @GetMapping("/criticos")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(
+            summary = "Listar productos con stock crítico",
+            description = "Devuelve productos con 5 unidades o menos, ordenados "
+                    + "desde el menor stock. Operación reservada a ADMIN.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Listado de productos críticos",
+                    content = @Content(array = @ArraySchema(
+                            schema = @Schema(implementation = ProductoResponse.class)))),
+            @ApiResponse(responseCode = "401", description = "Sesión inválida"),
+            @ApiResponse(responseCode = "403", description = "Permiso denegado")
+    })
+    public List<ProductoResponse> listarCriticos() {
+        return productoService.listarCriticos();
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Consultar producto por ID",
             description = "Consulta pública de un producto del catálogo.")

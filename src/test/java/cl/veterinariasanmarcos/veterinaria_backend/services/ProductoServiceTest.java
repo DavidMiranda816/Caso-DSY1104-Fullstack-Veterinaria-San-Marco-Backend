@@ -3,9 +3,11 @@ package cl.veterinariasanmarcos.veterinaria_backend.services;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -88,6 +90,33 @@ class ProductoServiceTest {
                 () -> productoService.actualizar(404L, request()));
 
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+    }
+
+    @Test
+    void listarCriticosUsaUmbralCincoYOrdenDeMenorStock() {
+        when(productoRepository.findByStockLessThanEqualOrderByStockAscIdAsc(5))
+                .thenReturn(List.of(producto(1L, 0), producto(2L, 5)));
+
+        var response = productoService.listarCriticos();
+
+        assertEquals(List.of(1L, 2L), response.stream()
+                .map(producto -> producto.getId())
+                .toList());
+        assertEquals(List.of(0, 5), response.stream()
+                .map(producto -> producto.getStock())
+                .toList());
+        verify(productoRepository)
+                .findByStockLessThanEqualOrderByStockAscIdAsc(5);
+    }
+
+    private Producto producto(Long id, int stock) {
+        return Producto.builder()
+                .id(id)
+                .nombre("Producto " + id)
+                .categoria("Alimento")
+                .precio(BigDecimal.ONE)
+                .stock(stock)
+                .build();
     }
 
     private ProductoRequest request() {

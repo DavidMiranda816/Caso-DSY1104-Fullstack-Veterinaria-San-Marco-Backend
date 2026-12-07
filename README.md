@@ -103,7 +103,7 @@ Swagger documenta los cinco endpoints con el esquema `bearerAuth`, ejemplos y re
 
 Se comprobó con Postman el registro y el inicio de sesión; los datos guardados se revisaron en MySQL Workbench. Las contraseñas se almacenan con hash BCrypt y las credenciales incorrectas devuelven un mensaje genérico.
 
-El registro público asigna siempre el rol `CLIENTE`. Las operaciones del catálogo requieren una sesión vigente; crear, modificar y eliminar productos y categorías requiere además el rol `ADMIN`.
+El registro público asigna siempre el rol `CLIENTE`. El catálogo general de productos es público; las categorías requieren una sesión vigente. Crear, modificar y eliminar productos y categorías requiere `ADMIN`. La consulta de productos con stock crítico también está reservada a `ADMIN`.
 
 ## Endpoints
 
@@ -119,8 +119,9 @@ El registro público asigna siempre el rol `CLIENTE`. Las operaciones del catál
 | PUT | `/api/v1/usuarios/{id}` | Modificar nombre, correo y opcionalmente rol | ADMIN |
 | DELETE | `/api/v1/usuarios/{id}` | Archivar y anonimizar la cuenta; conserva sus compras y solicitudes | ADMIN |
 | PATCH | `/api/v1/usuarios/{id}/desactivar` | Desactivar una cuenta | ADMIN |
-| GET | `/api/v1/productos` | Listar productos del catálogo | Usuario autenticado |
-| GET | `/api/v1/productos/{id}` | Consultar producto | Usuario autenticado |
+| GET | `/api/v1/productos` | Listar productos del catálogo | Público |
+| GET | `/api/v1/productos/{id}` | Consultar producto | Público |
+| GET | `/api/v1/productos/criticos` | Listar productos con stock ≤ 5, ordenados por stock ascendente | ADMIN |
 | POST | `/api/v1/productos` | Crear producto | ADMIN |
 | PUT | `/api/v1/productos/{id}` | Actualizar producto | ADMIN |
 | DELETE | `/api/v1/productos/{id}` | Eliminar producto | ADMIN |
@@ -150,7 +151,9 @@ Authorization: Bearer <token>
 | `DELETE /api/v1/usuarios/{id}` | `ADMIN`; archiva el perfil y anonimiza la cuenta sin borrar su historial |
 | `PUT /api/v1/usuarios/{id}`, `PATCH /api/v1/usuarios/{id}/desactivar` | `ADMIN` |
 | `PUT /api/v1/usuarios/{id}` con `rol` | `ADMIN`; acepta `ADMIN`, `RECEPCIONISTA` o `CLIENTE`. Si se omite, conserva el rol. |
-| `GET /api/v1/productos/**`, `GET /api/v1/categorias/**` | Cualquier usuario autenticado y activo |
+| `GET /api/v1/productos/criticos` | `ADMIN`; productos con stock ≤ 5, del menor al mayor |
+| `GET /api/v1/productos`, `GET /api/v1/productos/{id}` | Público |
+| `GET /api/v1/categorias/**` | Cualquier usuario autenticado y activo |
 | `POST`, `PUT`, `DELETE` en `/api/v1/productos/**` y `/api/v1/categorias/**` | `ADMIN` |
 | `POST /api/v1/solicitudes` | CLIENTE; crea una cita para sí mismo |
 | `GET /api/v1/solicitudes`, `GET /api/v1/solicitudes/{id}` | CLIENTE: solo propias; RECEPCIONISTA y ADMIN: todas |
