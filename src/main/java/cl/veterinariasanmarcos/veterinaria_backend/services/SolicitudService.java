@@ -19,6 +19,8 @@ import cl.veterinariasanmarcos.veterinaria_backend.dto.SolicitudResponse;
 import cl.veterinariasanmarcos.veterinaria_backend.mapper.SolicitudMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Solicitud;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.MascotaRepository;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.ServicioRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.SolicitudRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
 
@@ -27,18 +29,35 @@ import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
 public class SolicitudService {
     private final SolicitudRepository solicitudes;
     private final UsuarioRepository usuarios;
+    private final MascotaRepository mascotas;
+    private final ServicioRepository servicios;
     private final SolicitudMapper mapper;
+    private final DisponibilidadService disponibilidad;
+    private final ServicioCompatibilidadService compatibilidad;
     private final Clock clock;
 
     @Autowired
-    public SolicitudService(SolicitudRepository solicitudes, UsuarioRepository usuarios, SolicitudMapper mapper) {
-        this(solicitudes, usuarios, mapper, Clock.system(ZoneId.of("America/Santiago")));
+    public SolicitudService(SolicitudRepository solicitudes, UsuarioRepository usuarios, MascotaRepository mascotas,
+            ServicioRepository servicios, SolicitudMapper mapper, DisponibilidadService disponibilidad,
+            ServicioCompatibilidadService compatibilidad) {
+        this(solicitudes, usuarios, mascotas, servicios, mapper, disponibilidad, compatibilidad,
+                Clock.system(ZoneId.of("America/Santiago")));
     }
 
     SolicitudService(SolicitudRepository solicitudes, UsuarioRepository usuarios, SolicitudMapper mapper, Clock clock) {
+        this(solicitudes, usuarios, null, null, mapper, null, null, clock);
+    }
+
+    SolicitudService(SolicitudRepository solicitudes, UsuarioRepository usuarios, MascotaRepository mascotas,
+            ServicioRepository servicios, SolicitudMapper mapper, DisponibilidadService disponibilidad,
+            ServicioCompatibilidadService compatibilidad, Clock clock) {
         this.solicitudes = solicitudes;
         this.usuarios = usuarios;
+        this.mascotas = mascotas;
+        this.servicios = servicios;
         this.mapper = mapper;
+        this.disponibilidad = disponibilidad;
+        this.compatibilidad = compatibilidad;
         this.clock = clock;
     }
 
@@ -47,14 +66,37 @@ public class SolicitudService {
         exigirRol(authentication, "CLIENTE");
         validarFechaFutura(request.getFechaHora());
         var cliente = usuarios.findById(idUsuario(authentication))
-                .filter(usuario -> Boolean.TRUE.equals(usuario.getActivo()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "La sesión no es válida"));
+                .filter(usuario -> Boolean.TRUE.equals(usuario.getActivo())
+                        && "CLIENTE".equals(usuario.getRol()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                        "La sesión no es válida"));
+
+        if (mascotas == null || servicios == null || disponibilidad == null || compatibilidad == null) {
+            throw new IllegalStateException("Las dependencias de reservas no están configuradas");
+        }
+        var mascota = mascotas.findByIdAndPropietarioId(request.getMascotaId(), cliente.getId())
+                .filter(m -> Boolean.TRUE.equals(m.getActivo()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Mascota no encontrada"));
+        var servicio = servicios.findByIdAndActivoTrue(request.getServicioId()).orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Servicio no encontrado"));
+        if (Boolean.TRUE.equals(servicio.getRequiereCoordinacion())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El servicio requiere coordinación directa con recepción");
+        }
+        compatibilidad.validar(mascota, servicio);
+        LocalDateTime fechaFin = disponibilidad.validarInicio(request.getFechaHora(), servicio.getDuracionMinutos());
 
         Solicitud solicitud = new Solicitud();
         solicitud.setCliente(cliente);
-        solicitud.setMascota(request.getMascota().trim());
+        solicitud.setMascotaRelacionada(mascota);
+        solicitud.setMascota(mascota.getNombre());
+        solicitud.setServicio(servicio);
+        solicitud.setServicioNombreHistorico(servicio.getNombre());
+        solicitud.setPrecioHistorico(servicio.getPrecio());
+        solicitud.setDuracionReservadaMinutos(servicio.getDuracionMinutos());
         solicitud.setMotivo(request.getMotivo().trim());
         solicitud.setFechaHora(request.getFechaHora());
+        solicitud.setFechaHoraFin(fechaFin);
         solicitud.setEstado(EstadoSolicitud.PENDIENTE);
         return mapper.toResponse(solicitudes.saveAndFlush(solicitud));
     }
@@ -95,6 +137,12 @@ public class SolicitudService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, mensaje);
         }
         if (request.getEstado() == EstadoSolicitud.REPROGRAMADA) {
+            if (solicitud.getDuracionReservadaMinutos() != null && disponibilidad != null) {
+                solicitud.setFechaHoraFin(disponibilidad.validarInicio(request.getFechaHora(),
+                        solicitud.getDuracionReservadaMinutos()));
+            } else if (disponibilidad != null) {
+                disponibilidad.validarInicioSinDuracion(request.getFechaHora());
+            }
             solicitud.setFechaHora(request.getFechaHora());
         }
         solicitud.setEstado(request.getEstado());
@@ -118,7 +166,8 @@ public class SolicitudService {
 
     private void validarFechaFutura(LocalDateTime fechaHora) {
         if (fechaHora == null || !fechaHora.isAfter(LocalDateTime.now(clock))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "fechaHora debe ser una fecha futura en America/Santiago");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "fechaHora debe ser una fecha futura en America/Santiago");
         }
     }
 

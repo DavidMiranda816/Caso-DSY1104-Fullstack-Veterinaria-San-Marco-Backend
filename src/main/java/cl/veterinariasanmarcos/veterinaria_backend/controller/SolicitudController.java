@@ -48,11 +48,11 @@ public class SolicitudController {
     }
 
     @PostMapping
-    @Operation(summary = "Crear una cita", description = "Solo CLIENTE. El propietario se obtiene del JWT y el estado inicial es PENDIENTE.",
+    @Operation(summary = "Crear una cita", description = "Solo CLIENTE. mascotaId y servicioId son obligatorios; el propietario se obtiene del JWT. El servidor calcula precio, duración, fechaHoraFin y estado PENDIENTE. Se validan compatibilidad, coordinación y horario teórico. La ocupación real todavía no se considera.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(schema = @Schema(implementation = SolicitudRequest.class),
                             examples = @ExampleObject(value = """
-                                    {"mascota":"Firulais","fechaHora":"2099-11-22T10:30","motivo":"Consulta general: Control anual"}
+                                    {"mascotaId":1,"servicioId":2,"fechaHora":"2099-11-22T10:30:00","motivo":"Consulta general: Control anual"}
                                     """))))
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Cita creada",

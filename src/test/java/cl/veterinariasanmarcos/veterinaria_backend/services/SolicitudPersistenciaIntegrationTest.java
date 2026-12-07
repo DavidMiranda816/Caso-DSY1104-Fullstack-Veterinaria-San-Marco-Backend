@@ -28,14 +28,24 @@ import cl.veterinariasanmarcos.veterinaria_backend.dto.SolicitudEstadoRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.SolicitudRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.mapper.SolicitudMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud;
+import cl.veterinariasanmarcos.veterinaria_backend.model.EspecieMascota;
+import cl.veterinariasanmarcos.veterinaria_backend.model.EspecieServicio;
+import cl.veterinariasanmarcos.veterinaria_backend.model.Mascota;
+import cl.veterinariasanmarcos.veterinaria_backend.model.Servicio;
+import cl.veterinariasanmarcos.veterinaria_backend.model.SexoMascota;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Solicitud;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Usuario;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.CategoriaServicioRepository;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.EspecieMascotaRepository;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.EspecieServicioRepository;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.MascotaRepository;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.ServicioRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.SolicitudRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
 
 /**
  * No ejecutar hasta autorizar una instancia MySQL local dedicada en el puerto 3307,
- * con el esquema V1-V7 preparado y una cuenta limitada a solicitudes_api_test.
+ * con el esquema V1-V11 preparado y una cuenta limitada a solicitudes_api_test.
  * No toma DB_URL/DB_USERNAME/DB_PASSWORD ni importa application.properties.
  * Flyway permanece desactivado y Hibernate solo valida el esquema.
  */
@@ -56,22 +66,45 @@ class SolicitudPersistenciaIntegrationTest {
     @EnableAutoConfiguration
     @EntityScan(basePackageClasses = Solicitud.class)
     @EnableJpaRepositories(basePackageClasses = SolicitudRepository.class)
-    @Import({SolicitudService.class, SolicitudMapper.class})
+    @Import({SolicitudService.class, SolicitudMapper.class, DisponibilidadService.class,
+            ServicioCompatibilidadService.class})
     static class Config { }
 
     @Autowired private SolicitudService service;
     @Autowired private SolicitudRepository solicitudes;
     @Autowired private UsuarioRepository usuarios;
+    @Autowired private MascotaRepository mascotas;
+    @Autowired private ServicioRepository servicios;
+    @Autowired private EspecieMascotaRepository especiesMascota;
+    @Autowired private EspecieServicioRepository especiesServicio;
+    @Autowired private CategoriaServicioRepository categoriasServicio;
     @Autowired private EntityManagerFactory entityManagerFactory;
     @Autowired private PlatformTransactionManager transactionManager;
     private final List<Long> ids = new ArrayList<>();
     private Usuario cliente;
+    private Mascota mascota;
+    private Servicio servicio;
 
     @BeforeEach
     void crearClienteDePrueba() {
         cliente = usuarios.saveAndFlush(Usuario.builder().nombre("Cliente de prueba")
                 .correo(UUID.randomUUID() + "@ejemplo.cl").passwordHash("hash-solo-pruebas")
                 .rol("CLIENTE").activo(true).fechaCreacion(LocalDateTime.now()).build());
+        EspecieMascota especieMascota = especiesMascota.findByCodigo("PERRO").orElseThrow();
+        mascota = new Mascota();
+        mascota.setPropietario(cliente);
+        mascota.setNombre("Firulais");
+        mascota.setEspecie(especieMascota);
+        mascota.setSexo(SexoMascota.MACHO);
+        mascota.setActivo(true);
+        mascota = mascotas.saveAndFlush(mascota);
+        EspecieServicio especieServicio = especiesServicio.findByNombreIn(List.of("Perro / Gato")).stream()
+                .findFirst().orElseThrow();
+        servicio = servicios.saveAndFlush(Servicio.builder().codigo("IT" + UUID.randomUUID().toString().replace("-", "").substring(0, 8))
+                .nombre("Consulta integración").categoria(categoriasServicio.findByNombre("Consultas").orElseThrow())
+                .especies(new java.util.LinkedHashSet<>(List.of(especieServicio)))
+                .duracionMinutos(30).precio(new java.math.BigDecimal("15000"))
+                .activo(true).requiereCoordinacion(false).build());
     }
 
     @AfterEach
@@ -79,6 +112,12 @@ class SolicitudPersistenciaIntegrationTest {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             solicitudes.deleteAllById(ids);
             solicitudes.flush();
+            if (mascota != null) {
+                mascotas.deleteById(mascota.getId());
+            }
+            if (servicio != null) {
+                servicios.deleteById(servicio.getId());
+            }
             if (cliente != null) {
                 usuarios.deleteById(cliente.getId());
             }
@@ -93,6 +132,12 @@ class SolicitudPersistenciaIntegrationTest {
             Solicitud guardada = em.find(Solicitud.class, id);
             assertEquals(cliente.getId(), guardada.getCliente().getId());
             assertEquals("Firulais", guardada.getMascota());
+            assertEquals(mascota.getId(), guardada.getMascotaRelacionada().getId());
+            assertEquals(servicio.getId(), guardada.getServicio().getId());
+            assertEquals("Consulta integración", guardada.getServicioNombreHistorico());
+            assertEquals(new java.math.BigDecimal("15000.00"), guardada.getPrecioHistorico());
+            assertEquals(30, guardada.getDuracionReservadaMinutos());
+            assertEquals(LocalDateTime.of(2099, 11, 23, 11, 0), guardada.getFechaHoraFin());
             assertEquals(EstadoSolicitud.PENDIENTE, guardada.getEstado());
             assertNotNull(guardada.getFechaCreacion());
             assertEquals(guardada.getFechaCreacion(), guardada.getFechaActualizacion());
@@ -160,9 +205,10 @@ class SolicitudPersistenciaIntegrationTest {
 
     private Long crearCita() {
         var request = new SolicitudRequest();
-        request.setMascota("Firulais");
+        request.setMascotaId(mascota.getId());
+        request.setServicioId(servicio.getId());
         request.setMotivo("Control anual");
-        request.setFechaHora(LocalDateTime.of(2099, 11, 22, 10, 30));
+        request.setFechaHora(LocalDateTime.of(2099, 11, 23, 10, 30));
         Long id = service.crear(request, actor("CLIENTE")).getId();
         ids.add(id);
         return id;

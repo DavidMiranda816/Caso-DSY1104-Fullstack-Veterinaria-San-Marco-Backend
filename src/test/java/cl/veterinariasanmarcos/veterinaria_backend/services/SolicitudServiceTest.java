@@ -31,25 +31,38 @@ import cl.veterinariasanmarcos.veterinaria_backend.dto.SolicitudRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.mapper.SolicitudMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Solicitud;
+import cl.veterinariasanmarcos.veterinaria_backend.model.Mascota;
+import cl.veterinariasanmarcos.veterinaria_backend.model.Servicio;
+import cl.veterinariasanmarcos.veterinaria_backend.model.EspecieMascota;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Usuario;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.SolicitudRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.MascotaRepository;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.ServicioRepository;
 
 @ExtendWith(MockitoExtension.class)
 class SolicitudServiceTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-26T13:00:00Z"), ZoneId.of("America/Santiago"));
     @Mock private SolicitudRepository solicitudes;
     @Mock private UsuarioRepository usuarios;
+    @Mock private MascotaRepository mascotas;
+    @Mock private ServicioRepository servicios;
+    @Mock private DisponibilidadService disponibilidad;
+    @Mock private ServicioCompatibilidadService compatibilidad;
     private SolicitudService service;
 
     @BeforeEach
     void preparar() {
-        service = new SolicitudService(solicitudes, usuarios, new SolicitudMapper(), CLOCK);
+        service = new SolicitudService(solicitudes, usuarios, mascotas, servicios, new SolicitudMapper(),
+                disponibilidad, compatibilidad, CLOCK);
     }
 
     @Test
     void crearUsaClienteAutenticadoYEstadoInicial() {
         when(usuarios.findById(101L)).thenReturn(Optional.of(cliente()));
+        when(mascotas.findByIdAndPropietarioId(1L, 101L)).thenReturn(Optional.of(mascota()));
+        when(servicios.findByIdAndActivoTrue(2L)).thenReturn(Optional.of(servicio()));
+        when(disponibilidad.validarInicio(any(), eq(30))).thenReturn(LocalDateTime.of(2099, 11, 22, 11, 0));
         when(solicitudes.saveAndFlush(any())).thenAnswer(invocation -> {
             Solicitud solicitud = invocation.getArgument(0);
             solicitud.setId(15L);
@@ -62,6 +75,36 @@ class SolicitudServiceTest {
         assertEquals("CITA", response.getTipo());
         assertEquals(EstadoSolicitud.PENDIENTE, response.getEstado());
         assertEquals("Firulais", response.getMascota());
+        assertEquals(2L, response.getServicioId());
+        assertEquals(new java.math.BigDecimal("15000"), response.getPrecioHistorico());
+        assertEquals(30, response.getDuracionReservadaMinutos());
+        assertEquals(LocalDateTime.of(2099, 11, 22, 11, 0), response.getFechaHoraFin());
+        assertEquals("NUEVA", response.getOrigen());
+    }
+
+    @Test
+    void mascotaAjenaInexistenteOInactivaDevuelve404() {
+        when(usuarios.findById(101L)).thenReturn(Optional.of(cliente()));
+        when(mascotas.findByIdAndPropietarioId(1L, 101L)).thenReturn(Optional.empty());
+        assertStatus(HttpStatus.NOT_FOUND, () -> service.crear(creacion(), actor("CLIENTE")));
+
+        Mascota inactiva = mascota();
+        inactiva.setActivo(false);
+        when(mascotas.findByIdAndPropietarioId(1L, 101L)).thenReturn(Optional.of(inactiva));
+        assertStatus(HttpStatus.NOT_FOUND, () -> service.crear(creacion(), actor("CLIENTE")));
+    }
+
+    @Test
+    void servicioInexistenteInactivoYConCoordinacionSeRechaza() {
+        when(usuarios.findById(101L)).thenReturn(Optional.of(cliente()));
+        when(mascotas.findByIdAndPropietarioId(1L, 101L)).thenReturn(Optional.of(mascota()));
+        when(servicios.findByIdAndActivoTrue(2L)).thenReturn(Optional.empty());
+        assertStatus(HttpStatus.NOT_FOUND, () -> service.crear(creacion(), actor("CLIENTE")));
+
+        Servicio coordinado = servicio();
+        coordinado.setRequiereCoordinacion(true);
+        when(servicios.findByIdAndActivoTrue(2L)).thenReturn(Optional.of(coordinado));
+        assertStatus(HttpStatus.CONFLICT, () -> service.crear(creacion(), actor("CLIENTE")));
     }
 
     @Test
@@ -146,6 +189,41 @@ class SolicitudServiceTest {
     }
 
     @Test
+    void reprogramarCitaNuevaConservaSnapshotsYRecalculaFin() {
+        Solicitud solicitud = solicitud(EstadoSolicitud.CONFIRMADA);
+        solicitud.setMascotaRelacionada(mascota());
+        solicitud.setServicio(servicio());
+        solicitud.setServicioNombreHistorico("Consulta general");
+        solicitud.setPrecioHistorico(new java.math.BigDecimal("15000"));
+        solicitud.setDuracionReservadaMinutos(30);
+        solicitud.setFechaHoraFin(LocalDateTime.of(2099, 11, 22, 11, 0));
+        when(solicitudes.findById(15L)).thenReturn(Optional.of(solicitud));
+        when(disponibilidad.validarInicio(any(), eq(30))).thenReturn(LocalDateTime.of(2099, 12, 10, 12, 15));
+        when(solicitudes.saveAndFlush(solicitud)).thenReturn(solicitud);
+
+        service.cambiarEstado(15L, cambio(EstadoSolicitud.REPROGRAMADA), actor("ADMIN"));
+
+        assertEquals(new java.math.BigDecimal("15000"), solicitud.getPrecioHistorico());
+        assertEquals(30, solicitud.getDuracionReservadaMinutos());
+        assertEquals(LocalDateTime.of(2099, 12, 10, 12, 15), solicitud.getFechaHoraFin());
+        assertEquals("Consulta general", solicitud.getServicioNombreHistorico());
+    }
+
+    @Test
+    void reprogramarSolicitudHistoricaNoInventaDuracionNiFechaFin() {
+        Solicitud solicitud = solicitud(EstadoSolicitud.CONFIRMADA);
+        when(solicitudes.findById(15L)).thenReturn(Optional.of(solicitud));
+        doNothing().when(disponibilidad).validarInicioSinDuracion(any());
+        when(solicitudes.saveAndFlush(solicitud)).thenReturn(solicitud);
+
+        service.cambiarEstado(15L, cambio(EstadoSolicitud.REPROGRAMADA), actor("ADMIN"));
+
+        assertNull(solicitud.getDuracionReservadaMinutos());
+        assertNull(solicitud.getFechaHoraFin());
+        assertNull(solicitud.getPrecioHistorico());
+    }
+
+    @Test
     void permisosSeCompruebanTambienEnServicio() {
         assertStatus(HttpStatus.UNAUTHORIZED, () -> service.listar(null));
         for (String rol : List.of("VENDEDOR", "ENCARGADO")) {
@@ -224,10 +302,26 @@ class SolicitudServiceTest {
 
     private SolicitudRequest creacion() {
         SolicitudRequest request = new SolicitudRequest();
-        request.setMascota(" Firulais ");
+        request.setMascotaId(1L);
+        request.setServicioId(2L);
         request.setMotivo("Consulta general: Control anual");
         request.setFechaHora(LocalDateTime.of(2099, 11, 22, 10, 30));
         return request;
+    }
+
+    private Mascota mascota() {
+        Mascota mascota = new Mascota();
+        mascota.setId(1L);
+        mascota.setNombre("Firulais");
+        mascota.setActivo(true);
+        mascota.setEspecie(EspecieMascota.builder().id(1L).codigo("PERRO").build());
+        return mascota;
+    }
+
+    private Servicio servicio() {
+        return Servicio.builder().id(2L).codigo("SV001").nombre("Consulta general")
+                .duracionMinutos(30).precio(new java.math.BigDecimal("15000"))
+                .activo(true).requiereCoordinacion(false).build();
     }
 
     private SolicitudEstadoRequest cambio(EstadoSolicitud estado) {

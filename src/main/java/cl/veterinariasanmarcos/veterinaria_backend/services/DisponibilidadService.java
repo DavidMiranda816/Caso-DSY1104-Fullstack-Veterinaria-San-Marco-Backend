@@ -72,6 +72,52 @@ public class DisponibilidadService {
                 .build();
     }
 
+    public LocalDateTime validarInicio(LocalDateTime inicio, int duracionMinutos) {
+        if (inicio == null || !inicio.isAfter(LocalDateTime.now(clock))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "fechaHora debe ser una fecha futura en America/Santiago");
+        }
+        if (inicio.getSecond() != 0 || inicio.getNano() != 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "fechaHora debe utilizar segundos y fracciones iguales a cero");
+        }
+        HorarioAtencion horario = horarios.findByDiaSemanaAndActivoTrue(inicio.getDayOfWeek().getValue())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "El día no tiene atención disponible"));
+        LocalTime hora = inicio.toLocalTime();
+        if (hora.isBefore(horario.getHoraApertura()) || !hora.isBefore(horario.getHoraCierre())
+                || java.time.Duration.between(horario.getHoraApertura(), hora).toMinutes() % INTERVALO_MINUTOS != 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La hora de inicio debe estar dentro de la jornada y alineada a 15 minutos");
+        }
+        LocalDateTime fin = inicio.plusMinutes(duracionMinutos);
+        if (!fin.toLocalDate().equals(inicio.toLocalDate()) || fin.toLocalTime().isAfter(horario.getHoraCierre())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La finalización debe ser anterior o igual al cierre de atención");
+        }
+        return fin;
+    }
+
+    public void validarInicioSinDuracion(LocalDateTime inicio) {
+        if (inicio == null || !inicio.isAfter(LocalDateTime.now(clock))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "fechaHora debe ser una fecha futura en America/Santiago");
+        }
+        if (inicio.getSecond() != 0 || inicio.getNano() != 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "fechaHora debe utilizar segundos y fracciones iguales a cero");
+        }
+        HorarioAtencion horario = horarios.findByDiaSemanaAndActivoTrue(inicio.getDayOfWeek().getValue())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "El día no tiene atención disponible"));
+        LocalTime hora = inicio.toLocalTime();
+        if (hora.isBefore(horario.getHoraApertura()) || !hora.isBefore(horario.getHoraCierre())
+                || java.time.Duration.between(horario.getHoraApertura(), hora).toMinutes() % INTERVALO_MINUTOS != 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La hora de inicio debe estar dentro de la jornada y alineada a 15 minutos");
+        }
+    }
+
     private List<LocalTime> calcularHoras(Servicio servicio, HorarioAtencion horario,
             LocalDate fecha, LocalDateTime ahora) {
         LocalTime apertura = horario.getHoraApertura();

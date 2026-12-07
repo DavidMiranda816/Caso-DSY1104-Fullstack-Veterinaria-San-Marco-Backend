@@ -37,9 +37,16 @@ import cl.veterinariasanmarcos.veterinaria_backend.mapper.SolicitudMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Solicitud;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Usuario;
+import cl.veterinariasanmarcos.veterinaria_backend.model.Mascota;
+import cl.veterinariasanmarcos.veterinaria_backend.model.Servicio;
+import cl.veterinariasanmarcos.veterinaria_backend.model.EspecieMascota;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.SolicitudRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.MascotaRepository;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.ServicioRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.services.SolicitudService;
+import cl.veterinariasanmarcos.veterinaria_backend.services.DisponibilidadService;
+import cl.veterinariasanmarcos.veterinaria_backend.services.ServicioCompatibilidadService;
 
 // Solo MVC, servicio y repositorios simulados: no se carga JPA ni una conexión de BD.
 @WebMvcTest(SolicitudController.class)
@@ -54,12 +61,16 @@ import cl.veterinariasanmarcos.veterinaria_backend.services.SolicitudService;
 class SolicitudAuthorizationHttpTest {
     private static final String BASE = "/api/v1/solicitudes";
     private static final String CREAR = """
-            {"mascota":"Firulais","fechaHora":"2099-11-22T10:30","motivo":"Consulta general: Control anual"}
+            {"mascotaId":1,"servicioId":2,"fechaHora":"2099-11-22T10:30:00","motivo":"Consulta general: Control anual"}
             """;
     @Autowired private MockMvc mvc;
     @Autowired private JwtEncoder encoder;
     @MockitoBean private SolicitudRepository solicitudes;
     @MockitoBean private UsuarioRepository usuarios;
+    @MockitoBean private MascotaRepository mascotas;
+    @MockitoBean private ServicioRepository servicios;
+    @MockitoBean private DisponibilidadService disponibilidad;
+    @MockitoBean private ServicioCompatibilidadService compatibilidad;
     private Solicitud solicitud;
 
     @BeforeEach
@@ -82,6 +93,17 @@ class SolicitudAuthorizationHttpTest {
             guardada.setFechaCreacion(solicitud.getFechaCreacion());
             return guardada;
         });
+        Mascota mascota = new Mascota();
+        mascota.setId(1L);
+        mascota.setNombre("Firulais");
+        mascota.setActivo(true);
+        mascota.setEspecie(EspecieMascota.builder().id(1L).codigo("PERRO").build());
+        when(mascotas.findByIdAndPropietarioId(1L, 101L)).thenReturn(Optional.of(mascota));
+        Servicio servicio = Servicio.builder().id(2L).codigo("SV001").nombre("Consulta general")
+                .duracionMinutos(30).precio(new java.math.BigDecimal("15000"))
+                .activo(true).requiereCoordinacion(false).build();
+        when(servicios.findByIdAndActivoTrue(2L)).thenReturn(Optional.of(servicio));
+        when(disponibilidad.validarInicio(any(), eq(30))).thenReturn(LocalDateTime.of(2099, 11, 22, 11, 0));
     }
 
     @ParameterizedTest
@@ -128,7 +150,7 @@ class SolicitudAuthorizationHttpTest {
         mvc.perform(post(BASE).header("Authorization", token("CLIENTE"))
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.*", hasSize(10)))
+                .andExpect(jsonPath("$.mascotaId").value(1))
                 .andExpect(jsonPath("$.id").value(15))
                 .andExpect(jsonPath("$.tipo").value("CITA"))
                 .andExpect(jsonPath("$.clienteId").value(101))
@@ -139,13 +161,20 @@ class SolicitudAuthorizationHttpTest {
                 .andExpect(jsonPath("$.fechaHora").value("2099-11-22T10:30:00"))
                 .andExpect(jsonPath("$.fechaCreacion").value("2026-11-26T10:00:00"))
                 .andExpect(jsonPath("$.estado").value("PENDIENTE"))
+                .andExpect(jsonPath("$.servicioId").value(2))
+                .andExpect(jsonPath("$.servicio").value("Consulta general"))
+                .andExpect(jsonPath("$.precioHistorico").value(15000.0))
+                .andExpect(jsonPath("$.duracionReservadaMinutos").value(30))
+                .andExpect(jsonPath("$.fechaHoraFin").value("2099-11-22T11:00:00"))
+                .andExpect(jsonPath("$.origen").value("NUEVA"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
                 .andExpect(jsonPath("$.cliente").doesNotExist())
                 .andExpect(jsonPath("$.version").doesNotExist());
     }
 
     static Stream<String> creacionesInvalidas() {
-        return Stream.of("{}", CREAR.replace("Firulais", " "), CREAR.replace("Firulais", "x".repeat(101)),
+        return Stream.of("{}", "{\"mascota\":\"Firulais\",\"fechaHora\":\"2099-11-23T10:30:00\",\"motivo\":\"Control\"}",
+                CREAR.replace("1", "0"), CREAR.replace("2", "0"),
                 CREAR.replace("Consulta general: Control anual", " "),
                 CREAR.replace("Consulta general: Control anual", "x".repeat(501)),
                 CREAR.replace("2099-11-22T10:30", "2000-01-01T10:30"),

@@ -43,8 +43,28 @@ public class Solicitud {
     @Column(nullable = false, length = 100)
     private String mascota;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "mascota_id")
+    private Mascota mascotaRelacionada;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "servicio_id")
+    private Servicio servicio;
+
     @Column(name = "fecha_hora", nullable = false)
     private LocalDateTime fechaHora;
+
+    @Column(name = "duracion_reservada_minutos")
+    private Integer duracionReservadaMinutos;
+
+    @Column(name = "fecha_hora_fin")
+    private LocalDateTime fechaHoraFin;
+
+    @Column(name = "precio_historico", precision = 12, scale = 2)
+    private java.math.BigDecimal precioHistorico;
+
+    @Column(name = "servicio_nombre_historico", length = 200)
+    private String servicioNombreHistorico;
 
     @Column(nullable = false, length = 500)
     private String motivo;
