@@ -1,20 +1,18 @@
 package cl.veterinariasanmarcos.veterinaria_backend.services;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioResponse;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioUpdateRequest;
+import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 import cl.veterinariasanmarcos.veterinaria_backend.mapper.UsuarioMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.HistorialUsuario;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Usuario;
@@ -69,8 +67,8 @@ public class UsuarioService {
                 .orElse(null);
 
         if (existente != null && !existente.getId().equals(id)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
+            throw new ApplicationException(
+                    ApplicationException.Type.CONFLICT,
                     "El correo ya está registrado");
         }
 
@@ -88,8 +86,8 @@ public class UsuarioService {
     @Transactional
     public void desactivar(Long id, String subject) {
         if (id.toString().equals(subject)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
+            throw new ApplicationException(
+                    ApplicationException.Type.CONFLICT,
                     "No puedes desactivar tu propia cuenta");
         }
 
@@ -109,7 +107,7 @@ public class UsuarioService {
                 .correo(usuario.getCorreo())
                 .rol(usuario.getRol())
                 .fechaCreacion(usuario.getFechaCreacion())
-                .fechaEliminacion(LocalDateTime.now(ZoneId.of("America/Santiago")))
+                .fechaEliminacion(LocalDateTime.now())
                 .build());
 
         usuario.setNombre("Cuenta eliminada " + id);
@@ -123,8 +121,8 @@ public class UsuarioService {
     private Usuario buscarUsuario(Long id) {
         return usuarioRepository.findById(id)
                 .filter(usuario -> !usuario.isEliminado())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
+                .orElseThrow(() -> new ApplicationException(
+                        ApplicationException.Type.NOT_FOUND,
                         "Usuario no encontrado"));
     }
 }

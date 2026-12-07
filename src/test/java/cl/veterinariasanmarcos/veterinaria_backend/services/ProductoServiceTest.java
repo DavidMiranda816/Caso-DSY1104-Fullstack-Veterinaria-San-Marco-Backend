@@ -15,10 +15,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import cl.veterinariasanmarcos.veterinaria_backend.dto.ProductoRequest;
+import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 import cl.veterinariasanmarcos.veterinaria_backend.mapper.ProductoMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Producto;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.ProductoRepository;
@@ -33,7 +32,10 @@ class ProductoServiceTest {
 
     @BeforeEach
     void setUp() {
-        productoService = new ProductoService(productoRepository, new ProductoMapper());
+        productoService = new ProductoService(
+                productoRepository,
+                new ProductoMapper(),
+                new PoliticaStockCritico());
     }
 
     @Test
@@ -85,28 +87,28 @@ class ProductoServiceTest {
     void actualizarProductoInexistenteDevuelve404() {
         when(productoRepository.findById(404L)).thenReturn(Optional.empty());
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
+        ApplicationException exception = assertThrows(
+                ApplicationException.class,
                 () -> productoService.actualizar(404L, request()));
 
-        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        assertEquals(ApplicationException.Type.NOT_FOUND, exception.getType());
     }
 
     @Test
-    void listarCriticosUsaUmbralCincoYOrdenDeMenorStock() {
-        when(productoRepository.findByStockLessThanEqualOrderByStockAscIdAsc(5))
-                .thenReturn(List.of(producto(1L, 0), producto(2L, 5)));
+    void listarCriticosUsaUmbralQuinceYOrdenDeMenorStock() {
+        when(productoRepository.findByStockLessThanEqualOrderByStockAscIdAsc(15))
+                .thenReturn(List.of(producto(1L, 0), producto(2L, 15)));
 
         var response = productoService.listarCriticos();
 
         assertEquals(List.of(1L, 2L), response.stream()
                 .map(producto -> producto.getId())
                 .toList());
-        assertEquals(List.of(0, 5), response.stream()
+        assertEquals(List.of(0, 15), response.stream()
                 .map(producto -> producto.getStock())
                 .toList());
         verify(productoRepository)
-                .findByStockLessThanEqualOrderByStockAscIdAsc(5);
+                .findByStockLessThanEqualOrderByStockAscIdAsc(15);
     }
 
     private Producto producto(Long id, int stock) {

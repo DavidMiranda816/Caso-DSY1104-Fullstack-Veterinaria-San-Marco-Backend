@@ -2,13 +2,12 @@ package cl.veterinariasanmarcos.veterinaria_backend.services;
 
 import java.util.List;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import cl.veterinariasanmarcos.veterinaria_backend.dto.ProductoRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.ProductoResponse;
+import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 import cl.veterinariasanmarcos.veterinaria_backend.mapper.ProductoMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Producto;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.ProductoRepository;
@@ -17,16 +16,17 @@ import cl.veterinariasanmarcos.veterinaria_backend.repository.ProductoRepository
 @Transactional
 public class ProductoService {
 
-    private static final int STOCK_CRITICO_MAXIMO = 5;
-
     private final ProductoRepository productoRepository;
     private final ProductoMapper productoMapper;
+    private final PoliticaStockCritico politicaStockCritico;
 
     public ProductoService(
             ProductoRepository productoRepository,
-            ProductoMapper productoMapper) {
+            ProductoMapper productoMapper,
+            PoliticaStockCritico politicaStockCritico) {
         this.productoRepository = productoRepository;
         this.productoMapper = productoMapper;
+        this.politicaStockCritico = politicaStockCritico;
     }
 
     @Transactional(readOnly = true)
@@ -39,7 +39,8 @@ public class ProductoService {
     @Transactional(readOnly = true)
     public List<ProductoResponse> listarCriticos() {
         return productoRepository
-                .findByStockLessThanEqualOrderByStockAscIdAsc(STOCK_CRITICO_MAXIMO)
+                .findByStockLessThanEqualOrderByStockAscIdAsc(
+                        politicaStockCritico.obtenerUmbral())
                 .stream()
                 .map(productoMapper::toResponse)
                 .toList();
@@ -80,8 +81,8 @@ public class ProductoService {
 
     private Producto buscar(Long id) {
         return productoRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
+                .orElseThrow(() -> new ApplicationException(
+                        ApplicationException.Type.NOT_FOUND,
                         "Producto no encontrado"));
     }
 

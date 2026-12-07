@@ -10,13 +10,26 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
-import jakarta.persistence.OptimisticLockException;
 
+import jakarta.persistence.OptimisticLockException;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+
+    @ExceptionHandler(ApplicationException.class)
+    public ResponseEntity<Map<String, String>> manejarErrorAplicacion(
+            ApplicationException exception) {
+        HttpStatus status = switch (exception.getType()) {
+            case INVALID_INPUT -> HttpStatus.BAD_REQUEST;
+            case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case CONFLICT -> HttpStatus.CONFLICT;
+        };
+        return ResponseEntity.status(status)
+                .body(Map.of("mensaje", exception.getMessage()));
+    }
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, String>> manejarEstado(

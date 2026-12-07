@@ -155,6 +155,8 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me")
                         .authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/reportes", "/api/v1/reportes/**")
+                        .hasRole("ADMIN")
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/v1/productos/criticos")

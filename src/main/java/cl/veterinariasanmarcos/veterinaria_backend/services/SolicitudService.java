@@ -2,20 +2,16 @@ package cl.veterinariasanmarcos.veterinaria_backend.services;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.util.Arrays;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
-import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import cl.veterinariasanmarcos.veterinaria_backend.dto.SolicitudEstadoRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.SolicitudRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.SolicitudResponse;
+import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 import cl.veterinariasanmarcos.veterinaria_backend.mapper.SolicitudMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Solicitud;
@@ -32,7 +28,7 @@ public class SolicitudService {
 
     @Autowired
     public SolicitudService(SolicitudRepository solicitudes, UsuarioRepository usuarios, SolicitudMapper mapper) {
-        this(solicitudes, usuarios, mapper, Clock.system(ZoneId.of("America/Santiago")));
+        this(solicitudes, usuarios, mapper, Clock.systemDefaultZone());
     }
 
     SolicitudService(SolicitudRepository solicitudes, UsuarioRepository usuarios, SolicitudMapper mapper, Clock clock) {
@@ -43,12 +39,13 @@ public class SolicitudService {
     }
 
     @Transactional
-    public SolicitudResponse crear(SolicitudRequest request, Authentication authentication) {
-        exigirRol(authentication, "CLIENTE");
+    public SolicitudResponse crear(SolicitudRequest request, Long clienteId) {
         validarFechaFutura(request.getFechaHora());
-        var cliente = usuarios.findById(idUsuario(authentication))
+        var cliente = usuarios.findById(clienteId)
                 .filter(usuario -> Boolean.TRUE.equals(usuario.getActivo()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "La sesión no es válida"));
+                .orElseThrow(() -> new ApplicationException(
+                        ApplicationException.Type.UNAUTHENTICATED,
+                        "La sesión no es válida"));
 
         Solicitud solicitud = new Solicitud();
         solicitud.setCliente(cliente);
@@ -59,32 +56,39 @@ public class SolicitudService {
         return mapper.toResponse(solicitudes.saveAndFlush(solicitud));
     }
 
-    public List<SolicitudResponse> listar(Authentication authentication) {
-        exigirRol(authentication, "CLIENTE", "RECEPCIONISTA", "ADMIN");
-        var resultados = tieneRol(authentication, "CLIENTE")
-                ? solicitudes.findByClienteIdOrderByFechaHoraAscIdAsc(idUsuario(authentication))
-                : solicitudes.findAllByOrderByFechaHoraAscIdAsc();
-        return resultados.stream().map(mapper::toResponse).toList();
+    public List<SolicitudResponse> listarPorCliente(Long clienteId) {
+        return solicitudes.findByClienteIdOrderByFechaHoraAscIdAsc(clienteId)
+                .stream().map(mapper::toResponse).toList();
     }
 
-    public SolicitudResponse obtenerPorId(Long id, Authentication authentication) {
-        exigirRol(authentication, "CLIENTE", "RECEPCIONISTA", "ADMIN");
-        var solicitud = tieneRol(authentication, "CLIENTE")
-                ? solicitudes.findByIdAndClienteId(id, idUsuario(authentication)).orElseThrow(this::noEncontrada)
-                : buscar(id);
+    public List<SolicitudResponse> listarTodas() {
+        return solicitudes.findAllByOrderByFechaHoraAscIdAsc()
+                .stream().map(mapper::toResponse).toList();
+    }
+
+    public SolicitudResponse obtenerPorIdDeCliente(Long id, Long clienteId) {
+        Solicitud solicitud = solicitudes.findByIdAndClienteId(id, clienteId)
+                .orElseThrow(this::noEncontrada);
         return mapper.toResponse(solicitud);
     }
 
+    public SolicitudResponse obtenerPorId(Long id) {
+        return mapper.toResponse(buscar(id));
+    }
+
     @Transactional
-    public SolicitudResponse cambiarEstado(Long id, SolicitudEstadoRequest request, Authentication authentication) {
-        exigirRol(authentication, "RECEPCIONISTA", "ADMIN");
+    public SolicitudResponse cambiarEstado(Long id, SolicitudEstadoRequest request) {
         if (request.getEstado() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El estado es obligatorio");
+            throw new ApplicationException(
+                    ApplicationException.Type.INVALID_INPUT,
+                    "El estado es obligatorio");
         }
         if (request.getEstado() == EstadoSolicitud.REPROGRAMADA) {
             validarFechaFutura(request.getFechaHora());
         } else if (request.getFechaHora() != null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "fechaHora solo se admite al reprogramar");
+            throw new ApplicationException(
+                    ApplicationException.Type.INVALID_INPUT,
+                    "fechaHora solo se admite al reprogramar");
         }
 
         Solicitud solicitud = buscar(id);
@@ -92,7 +96,7 @@ public class SolicitudService {
             String mensaje = request.getEstado() == EstadoSolicitud.COMPLETADA
                     ? "La solicitud solo puede completarse cuando está CONFIRMADA"
                     : "No se permite cambiar de " + solicitud.getEstado() + " a " + request.getEstado();
-            throw new ResponseStatusException(HttpStatus.CONFLICT, mensaje);
+            throw new ApplicationException(ApplicationException.Type.CONFLICT, mensaje);
         }
         if (request.getEstado() == EstadoSolicitud.REPROGRAMADA) {
             solicitud.setFechaHora(request.getFechaHora());
@@ -102,8 +106,7 @@ public class SolicitudService {
     }
 
     @Transactional
-    public void eliminar(Long id, Authentication authentication) {
-        exigirRol(authentication, "ADMIN");
+    public void eliminar(Long id) {
         solicitudes.delete(buscar(id));
         solicitudes.flush();
     }
@@ -112,35 +115,17 @@ public class SolicitudService {
         return solicitudes.findById(id).orElseThrow(this::noEncontrada);
     }
 
-    private ResponseStatusException noEncontrada() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Solicitud no encontrada");
+    private ApplicationException noEncontrada() {
+        return new ApplicationException(
+                ApplicationException.Type.NOT_FOUND,
+                "Solicitud no encontrada");
     }
 
     private void validarFechaFutura(LocalDateTime fechaHora) {
         if (fechaHora == null || !fechaHora.isAfter(LocalDateTime.now(clock))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "fechaHora debe ser una fecha futura en America/Santiago");
+            throw new ApplicationException(
+                    ApplicationException.Type.INVALID_INPUT,
+                    "fechaHora debe ser una fecha futura en la zona horaria del servidor");
         }
-    }
-
-    private Long idUsuario(Authentication authentication) {
-        try {
-            return Long.valueOf(authentication.getName());
-        } catch (NumberFormatException exception) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "La sesión no es válida");
-        }
-    }
-
-    private void exigirRol(Authentication authentication, String... roles) {
-        if (authentication == null || !authentication.isAuthenticated()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Debes iniciar sesión");
-        }
-        if (Arrays.stream(roles).noneMatch(rol -> tieneRol(authentication, rol))) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes permisos para esta operación");
-        }
-    }
-
-    private boolean tieneRol(Authentication authentication, String rol) {
-        return authentication.getAuthorities().stream()
-                .anyMatch(authority -> authority.getAuthority().equals("ROLE_" + rol));
     }
 }

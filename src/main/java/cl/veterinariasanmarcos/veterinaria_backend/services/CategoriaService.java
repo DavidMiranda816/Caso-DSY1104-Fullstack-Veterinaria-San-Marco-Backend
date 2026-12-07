@@ -1,15 +1,13 @@
 package cl.veterinariasanmarcos.veterinaria_backend.services;
 
 import java.util.List;
-import java.util.Locale;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import cl.veterinariasanmarcos.veterinaria_backend.dto.CategoriaRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.CategoriaResponse;
+import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 import cl.veterinariasanmarcos.veterinaria_backend.mapper.CategoriaMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Categoria;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.CategoriaRepository;
@@ -69,8 +67,8 @@ public class CategoriaService {
 
     private Categoria buscar(Long id) {
         return categoriaRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
+                .orElseThrow(() -> new ApplicationException(
+                        ApplicationException.Type.NOT_FOUND,
                         "Categoría no encontrada"));
     }
 
@@ -79,8 +77,8 @@ public class CategoriaService {
                 ? categoriaRepository.existsByNombreIgnoreCase(nombre)
                 : categoriaRepository.existsByNombreIgnoreCaseAndIdNot(nombre, id);
         if (existe) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
+            throw new ApplicationException(
+                    ApplicationException.Type.CONFLICT,
                     "El nombre de categoría ya está registrado");
         }
     }

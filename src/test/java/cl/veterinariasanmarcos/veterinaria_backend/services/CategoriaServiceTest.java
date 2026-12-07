@@ -13,10 +13,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import cl.veterinariasanmarcos.veterinaria_backend.dto.CategoriaRequest;
+import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 import cl.veterinariasanmarcos.veterinaria_backend.mapper.CategoriaMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Categoria;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.CategoriaRepository;
@@ -60,21 +59,21 @@ class CategoriaServiceTest {
         request.setNombre("ALIMENTO");
         when(categoriaRepository.existsByNombreIgnoreCase("ALIMENTO")).thenReturn(true);
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
+        ApplicationException exception = assertThrows(
+                ApplicationException.class,
                 () -> categoriaService.crear(request));
 
-        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        assertEquals(ApplicationException.Type.CONFLICT, exception.getType());
     }
 
     @Test
     void eliminarCategoriaInexistenteDevuelve404() {
         when(categoriaRepository.findById(404L)).thenReturn(Optional.empty());
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
+        ApplicationException exception = assertThrows(
+                ApplicationException.class,
                 () -> categoriaService.eliminar(404L));
 
-        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        assertEquals(ApplicationException.Type.NOT_FOUND, exception.getType());
     }
 }

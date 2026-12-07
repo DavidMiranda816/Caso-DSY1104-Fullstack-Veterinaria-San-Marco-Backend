@@ -18,12 +18,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.server.ResponseStatusException;
 
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioResponse;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioUpdateRequest;
+import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 import cl.veterinariasanmarcos.veterinaria_backend.mapper.UsuarioMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.HistorialUsuario;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Usuario;
@@ -80,11 +79,11 @@ class UsuarioServiceTest {
     void obtenerPorIdInexistenteEntrega404() {
         when(usuarioRepository.findById(404L)).thenReturn(Optional.empty());
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
+        ApplicationException exception = assertThrows(
+                ApplicationException.class,
                 () -> usuarioService.obtenerPorId(404L));
 
-        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        assertEquals(ApplicationException.Type.NOT_FOUND, exception.getType());
     }
 
     @Test
@@ -174,11 +173,11 @@ class UsuarioServiceTest {
     void eliminarUsuarioInexistenteDevuelve404() {
         when(usuarioRepository.findById(404L)).thenReturn(Optional.empty());
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
+        ApplicationException exception = assertThrows(
+                ApplicationException.class,
                 () -> usuarioService.eliminar(404L));
 
-        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        assertEquals(ApplicationException.Type.NOT_FOUND, exception.getType());
     }
 
     @Test
@@ -189,11 +188,11 @@ class UsuarioServiceTest {
                         .eliminado(true)
                         .build()));
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
+        ApplicationException exception = assertThrows(
+                ApplicationException.class,
                 () -> usuarioService.obtenerPorId(17L));
 
-        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        assertEquals(ApplicationException.Type.NOT_FOUND, exception.getType());
     }
 
     @Test

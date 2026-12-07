@@ -1,4 +1,16 @@
 package cl.veterinariasanmarcos.veterinaria_backend.repository;
+import java.time.LocalDateTime;
+import java.util.List;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+
 import cl.veterinariasanmarcos.veterinaria_backend.model.Compra;
-public interface CompraRepository extends JpaRepository<Compra,Long> {}
+
+public interface CompraRepository extends JpaRepository<Compra, Long> {
+    List<Compra> findByFechaGreaterThanEqual(LocalDateTime desde);
+
+    List<Compra> findByFechaLessThan(LocalDateTime hastaExclusivo);
+
+    List<Compra> findByFechaGreaterThanEqualAndFechaLessThan(
+            LocalDateTime desde, LocalDateTime hastaExclusivo);
+}

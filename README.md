@@ -44,7 +44,7 @@ Creación (no admite seleccionar el propietario ni el estado inicial):
 }
 ```
 
-`mascota` y `motivo` son obligatorios, no vacíos, con máximos de 100 y 500 caracteres. `fechaHora` es obligatoria y estrictamente futura. Las fechas se interpretan en **America/Santiago**, sin sufijo UTC ni desplazamiento. El servidor asigna `PENDIENTE`, el cliente autenticado y las fechas de auditoría. La creación, consulta y actualización devuelven:
+`mascota` y `motivo` son obligatorios, no vacíos, con máximos de 100 y 500 caracteres. `fechaHora` es obligatoria y estrictamente futura. Se envía sin sufijo UTC ni desplazamiento y se interpreta usando la zona horaria configurada en el servidor. El servidor asigna `PENDIENTE`, el cliente autenticado y las fechas de auditoría. La creación, consulta y actualización devuelven:
 
 ```json
 {
@@ -85,7 +85,7 @@ Errores: **400** para datos inválidos; **401** sin sesión válida; **403** por
 {"mensaje":"La solicitud solo puede completarse cuando está CONFIRMADA"}
 ```
 
-`@Version` usa la columna existente `version` para impedir que dos transacciones sobrescriban la misma versión. La entidad gestiona `fechaCreacion` y `fechaActualizacion` en America/Santiago. No se reintentan automáticamente los conflictos. El frontend no envía versión: una acción de una vista antigua se valida contra el estado actual, pero no se detecta toda desactualización si la transición sigue siendo válida. No se garantiza control de versión entre la lectura del navegador y una petición posterior.
+`@Version` usa la columna existente `version` para impedir que dos transacciones sobrescriban la misma versión. La entidad gestiona `fechaCreacion` y `fechaActualizacion` usando la zona horaria configurada en el servidor. No se reintentan automáticamente los conflictos. El frontend no envía versión: una acción de una vista antigua se valida contra el estado actual, pero no se detecta toda desactualización si la transición sigue siendo válida. No se garantiza control de versión entre la lectura del navegador y una petición posterior.
 
 Swagger documenta los cinco endpoints con el esquema `bearerAuth`, ejemplos y respuestas HTTP. Las pruebas unitarias y HTTP usan repositorios simulados, sin BD. La prueba de persistencia está **deshabilitada por defecto** y no se ha autorizado su ejecución. Su propuesta aislada requiere MySQL local en `127.0.0.1:3307`, base `solicitudes_api_test`, usuario `solicitudes_test` limitado a esa base y contraseña en `SOLICITUDES_TEST_DB_PASSWORD`. No carga la configuración normal, no utiliza `DB_URL`, mantiene `spring.flyway.enabled=false` y `ddl-auto=validate`. Requiere preparar previamente V1–V8 en esa base local con autorización; la prueba no crea el esquema. Su activación explícita es la propiedad de JVM `solicitudes.integration.enabled=true`. No debe ejecutarse contra AWS ni una base compartida.
 
@@ -121,7 +121,8 @@ El registro público asigna siempre el rol `CLIENTE`. El catálogo general de pr
 | PATCH | `/api/v1/usuarios/{id}/desactivar` | Desactivar una cuenta | ADMIN |
 | GET | `/api/v1/productos` | Listar productos del catálogo | Público |
 | GET | `/api/v1/productos/{id}` | Consultar producto | Público |
-| GET | `/api/v1/productos/criticos` | Listar productos con stock ≤ 5, ordenados por stock ascendente | ADMIN |
+| GET | `/api/v1/productos/criticos` | Listar productos con stock ≤ 15, ordenados por stock ascendente | ADMIN |
+| GET | `/api/v1/reportes` | Indicadores administrativos de solicitudes, compras e inventario; fechas opcionales `desde` y `hasta` (`yyyy-MM-dd`) | ADMIN |
 | POST | `/api/v1/productos` | Crear producto | ADMIN |
 | PUT | `/api/v1/productos/{id}` | Actualizar producto | ADMIN |
 | DELETE | `/api/v1/productos/{id}` | Eliminar producto | ADMIN |
@@ -151,7 +152,8 @@ Authorization: Bearer <token>
 | `DELETE /api/v1/usuarios/{id}` | `ADMIN`; archiva el perfil y anonimiza la cuenta sin borrar su historial |
 | `PUT /api/v1/usuarios/{id}`, `PATCH /api/v1/usuarios/{id}/desactivar` | `ADMIN` |
 | `PUT /api/v1/usuarios/{id}` con `rol` | `ADMIN`; acepta `ADMIN`, `RECEPCIONISTA` o `CLIENTE`. Si se omite, conserva el rol. |
-| `GET /api/v1/productos/criticos` | `ADMIN`; productos con stock ≤ 5, del menor al mayor |
+| `GET /api/v1/productos/criticos` | `ADMIN`; productos con stock ≤ 15, del menor al mayor |
+| `GET /api/v1/reportes` | `ADMIN`; indicadores del backend, con filtro opcional de fechas |
 | `GET /api/v1/productos`, `GET /api/v1/productos/{id}` | Público |
 | `GET /api/v1/categorias/**` | Cualquier usuario autenticado y activo |
 | `POST`, `PUT`, `DELETE` en `/api/v1/productos/**` y `/api/v1/categorias/**` | `ADMIN` |
@@ -161,6 +163,8 @@ Authorization: Bearer <token>
 | `DELETE /api/v1/solicitudes/{id}` | ADMIN |
 | Fichas de pacientes | Rutas aún no implementadas; no se conceden permisos hasta que existan sus contratos |
 | Rutas no declaradas en la configuración de seguridad | Denegadas por defecto |
+
+El reporte administrativo `GET /api/v1/reportes` devuelve las solicitudes del backend separadas por estado, compras persistidas (cantidad, monto declarado, compras agrupadas en una lista `porEstado` con `estado` y `cantidad`, y hasta cinco productos más comprados) e inventario actual (productos, unidades, categorías, ítems críticos y valorización referencial por precio de catálogo). `desde` y `hasta` son filtros opcionales inclusivos (`yyyy-MM-dd`): las solicitudes se filtran por fecha de creación y las compras por fecha de compra. El inventario representa el estado actual y no se filtra por período. Los pedidos antiguos que solo existen en `localStorage` del frontend no se incluyen. Los montos de compras se declaran por el cliente y no están verificados, por lo que no deben interpretarse como ventas confirmadas.
 
 ### Roles y diferencias con el frontend
 

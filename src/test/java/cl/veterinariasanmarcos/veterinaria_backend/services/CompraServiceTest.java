@@ -9,13 +9,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
+import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -156,13 +155,13 @@ class CompraServiceTest {
         ));
 
         var error = assertThrows(
-            ResponseStatusException.class,
+            ApplicationException.class,
             () -> compraService.registrar(1L, solicitud)
         );
 
         assertEquals(
-            HttpStatus.BAD_REQUEST,
-            error.getStatusCode()
+            ApplicationException.Type.INVALID_INPUT,
+            error.getType()
         );
 
         verify(compras, never())
@@ -175,15 +174,15 @@ class CompraServiceTest {
             .thenReturn(Optional.empty());
 
         var error = assertThrows(
-            ResponseStatusException.class,
+            ApplicationException.class,
             () -> compraService.registrar(
                 1L, solicitudValida()
             )
         );
 
         assertEquals(
-            HttpStatus.UNAUTHORIZED,
-            error.getStatusCode()
+            ApplicationException.Type.UNAUTHENTICATED,
+            error.getType()
         );
 
         verify(compras, never())
@@ -200,15 +199,15 @@ class CompraServiceTest {
             .thenReturn(Optional.of(usuario));
 
         var error = assertThrows(
-            ResponseStatusException.class,
+            ApplicationException.class,
             () -> compraService.registrar(
                 1L, solicitudValida()
             )
         );
 
         assertEquals(
-            HttpStatus.UNAUTHORIZED,
-            error.getStatusCode()
+            ApplicationException.Type.UNAUTHENTICATED,
+            error.getType()
         );
 
         verify(compras, never())

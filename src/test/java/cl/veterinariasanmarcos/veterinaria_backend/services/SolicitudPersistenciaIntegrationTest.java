@@ -20,7 +20,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
-import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -100,14 +99,14 @@ class SolicitudPersistenciaIntegrationTest {
             LocalDateTime creacion = guardada.getFechaCreacion();
             var cambio = new SolicitudEstadoRequest();
             cambio.setEstado(EstadoSolicitud.CONFIRMADA);
-            service.cambiarEstado(id, cambio, actor("ADMIN"));
+            service.cambiarEstado(id, cambio);
             em.clear();
             guardada = em.find(Solicitud.class, id);
             assertEquals(EstadoSolicitud.CONFIRMADA, guardada.getEstado());
             assertEquals(1L, guardada.getVersion());
             assertEquals(creacion, guardada.getFechaCreacion());
             assertFalse(guardada.getFechaActualizacion().isBefore(creacion));
-            service.eliminar(id, actor("ADMIN"));
+            service.eliminar(id);
             assertFalse(solicitudes.existsById(id));
             assertTrue(usuarios.existsById(cliente.getId()));
         } finally {
@@ -148,7 +147,7 @@ class SolicitudPersistenciaIntegrationTest {
             Solicitud desactualizada = antigua.find(Solicitud.class, id);
             var cambio = new SolicitudEstadoRequest();
             cambio.setEstado(EstadoSolicitud.CONFIRMADA);
-            service.cambiarEstado(id, cambio, actor("ADMIN"));
+            service.cambiarEstado(id, cambio);
             antigua.remove(desactualizada);
             assertThrows(jakarta.persistence.OptimisticLockException.class, antigua::flush);
             antigua.getTransaction().rollback();
@@ -163,13 +162,9 @@ class SolicitudPersistenciaIntegrationTest {
         request.setMascota("Firulais");
         request.setMotivo("Control anual");
         request.setFechaHora(LocalDateTime.of(2099, 11, 22, 10, 30));
-        Long id = service.crear(request, actor("CLIENTE")).getId();
+        Long id = service.crear(request, cliente.getId()).getId();
         ids.add(id);
         return id;
-    }
-
-    private TestingAuthenticationToken actor(String rol) {
-        return new TestingAuthenticationToken(cliente.getId().toString(), null, "ROLE_" + rol);
     }
 
     private void cerrar(EntityManager em) {

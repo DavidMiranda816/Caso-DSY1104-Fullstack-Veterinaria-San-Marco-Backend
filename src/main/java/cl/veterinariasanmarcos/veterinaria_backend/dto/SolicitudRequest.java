@@ -18,7 +18,7 @@ public class SolicitudRequest {
     private String mascota;
 
     @NotNull
-    @Schema(description = "Fecha futura en America/Santiago, sin desplazamiento UTC.",
+    @Schema(description = "Fecha futura interpretada en la zona horaria configurada en el servidor.",
             example = "2099-11-22T10:30", requiredMode = Schema.RequiredMode.REQUIRED)
     private LocalDateTime fechaHora;
 

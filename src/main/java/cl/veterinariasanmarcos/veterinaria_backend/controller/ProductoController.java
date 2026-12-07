@@ -54,7 +54,7 @@ public class ProductoController {
     @SecurityRequirement(name = "bearerAuth")
     @Operation(
             summary = "Listar productos con stock crítico",
-            description = "Devuelve productos con 5 unidades o menos, ordenados "
+            description = "Devuelve productos con 15 unidades o menos, ordenados "
                     + "desde el menor stock. Operación reservada a ADMIN.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Listado de productos críticos",
