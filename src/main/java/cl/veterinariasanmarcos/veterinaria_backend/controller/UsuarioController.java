@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -125,6 +126,24 @@ public class UsuarioController {
             @Valid @RequestBody UsuarioUpdateRequest request) {
 
         return usuarioService.actualizar(id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(
+            summary = "Eliminar una cuenta de usuario",
+            description = "Archiva el perfil original, anonimiza la cuenta y revoca "
+                    + "su acceso sin eliminar compras ni solicitudes relacionadas.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Cuenta eliminada y archivada"),
+            @ApiResponse(responseCode = "401", description = "Sesión inválida"),
+            @ApiResponse(responseCode = "403", description = "Permiso denegado"),
+            @ApiResponse(responseCode = "404", description = "Usuario no encontrado")
+    })
+    public ResponseEntity<Void> eliminar(
+            @Parameter(description = "Identificador del usuario.", example = "42")
+            @PathVariable Long id) {
+        usuarioService.eliminar(id);
+        return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/{id}/desactivar")

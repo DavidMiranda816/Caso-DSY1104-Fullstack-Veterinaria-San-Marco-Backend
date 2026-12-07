@@ -87,7 +87,7 @@ Errores: **400** para datos inválidos; **401** sin sesión válida; **403** por
 
 `@Version` usa la columna existente `version` para impedir que dos transacciones sobrescriban la misma versión. La entidad gestiona `fechaCreacion` y `fechaActualizacion` en America/Santiago. No se reintentan automáticamente los conflictos. El frontend no envía versión: una acción de una vista antigua se valida contra el estado actual, pero no se detecta toda desactualización si la transición sigue siendo válida. No se garantiza control de versión entre la lectura del navegador y una petición posterior.
 
-Swagger documenta los cinco endpoints con el esquema `bearerAuth`, ejemplos y respuestas HTTP. Las pruebas unitarias y HTTP usan repositorios simulados, sin BD. La prueba de persistencia está **deshabilitada por defecto** y no se ha autorizado su ejecución. Su propuesta aislada requiere MySQL local en `127.0.0.1:3307`, base `solicitudes_api_test`, usuario `solicitudes_test` limitado a esa base y contraseña en `SOLICITUDES_TEST_DB_PASSWORD`. No carga la configuración normal, no utiliza `DB_URL`, mantiene `spring.flyway.enabled=false` y `ddl-auto=validate`. Requiere preparar previamente V1–V7 en esa base local con autorización; la prueba no crea el esquema. Su activación explícita es la propiedad de JVM `solicitudes.integration.enabled=true`. No debe ejecutarse contra AWS ni una base compartida.
+Swagger documenta los cinco endpoints con el esquema `bearerAuth`, ejemplos y respuestas HTTP. Las pruebas unitarias y HTTP usan repositorios simulados, sin BD. La prueba de persistencia está **deshabilitada por defecto** y no se ha autorizado su ejecución. Su propuesta aislada requiere MySQL local en `127.0.0.1:3307`, base `solicitudes_api_test`, usuario `solicitudes_test` limitado a esa base y contraseña en `SOLICITUDES_TEST_DB_PASSWORD`. No carga la configuración normal, no utiliza `DB_URL`, mantiene `spring.flyway.enabled=false` y `ddl-auto=validate`. Requiere preparar previamente V1–V8 en esa base local con autorización; la prueba no crea el esquema. Su activación explícita es la propiedad de JVM `solicitudes.integration.enabled=true`. No debe ejecutarse contra AWS ni una base compartida.
 
 ## Tecnologías
 
@@ -117,6 +117,7 @@ El registro público asigna siempre el rol `CLIENTE`. Las operaciones del catál
 | GET | `/api/v1/usuarios` | Listar usuarios | ADMIN |
 | GET | `/api/v1/usuarios/{id}` | Consultar usuario para ficha y edición | ADMIN |
 | PUT | `/api/v1/usuarios/{id}` | Modificar nombre, correo y opcionalmente rol | ADMIN |
+| DELETE | `/api/v1/usuarios/{id}` | Archivar y anonimizar la cuenta; conserva sus compras y solicitudes | ADMIN |
 | PATCH | `/api/v1/usuarios/{id}/desactivar` | Desactivar una cuenta | ADMIN |
 | GET | `/api/v1/productos` | Listar productos del catálogo | Usuario autenticado |
 | GET | `/api/v1/productos/{id}` | Consultar producto | Usuario autenticado |
@@ -146,6 +147,7 @@ Authorization: Bearer <token>
 | `GET /api/v1/auth/me` | Cualquier usuario autenticado y activo |
 | `POST /api/v1/auth/admin/registro` | `ADMIN` |
 | `POST /api/v1/usuarios`, `GET /api/v1/usuarios`, `GET /api/v1/usuarios/{id}` | `ADMIN` |
+| `DELETE /api/v1/usuarios/{id}` | `ADMIN`; archiva el perfil y anonimiza la cuenta sin borrar su historial |
 | `PUT /api/v1/usuarios/{id}`, `PATCH /api/v1/usuarios/{id}/desactivar` | `ADMIN` |
 | `PUT /api/v1/usuarios/{id}` con `rol` | `ADMIN`; acepta `ADMIN`, `RECEPCIONISTA` o `CLIENTE`. Si se omite, conserva el rol. |
 | `GET /api/v1/productos/**`, `GET /api/v1/categorias/**` | Cualquier usuario autenticado y activo |
@@ -176,9 +178,9 @@ El registro público no requiere autenticación. Si Postman conserva un token in
 
 ## Cliente móvil Kaiju Inventory
 
-[Kaiju Inventory](https://github.com/DavidMiranda816/Caso_DSY1105_Aplicaciones_Moviles_KAIJU) usa esta misma API. Enviando el JWT de un administrador a `POST /api/v1/usuarios`, puede crear cuentas con `rol` igual a `ADMIN`, `VENDEDOR` o `ENCARGADO`. La migración V2 habilita los dos últimos roles. El registro público de Veterinaria sigue asignando `CLIENTE`.
+[Kaiju Inventory](https://github.com/DavidMiranda816/Caso_DSY1105_Aplicaciones_Moviles_KAIJU) usa esta misma API. Enviando el JWT de un administrador a `POST /api/v1/usuarios`, puede crear cuentas con `rol` igual a `ADMIN`, `VENDEDOR` o `ENCARGADO`. Ambas aplicaciones pueden usar `DELETE /api/v1/usuarios/{id}` para archivar el perfil original, anonimizar la cuenta y conservar compras y solicitudes; `PATCH /api/v1/usuarios/{id}/desactivar` sigue disponible para conservar el perfil y bloquear el acceso. La migración V2 habilita los dos últimos roles. El registro público de Veterinaria sigue asignando `CLIENTE`.
 
-Kaiju usa `PUT /api/v1/usuarios/{id}` para editar el nombre y el correo y `PATCH /api/v1/usuarios/{id}/desactivar` para dar de baja la cuenta. Una cuenta desactivada sale del listado de cuentas activas de Kaiju y pierde el acceso.
+Kaiju usa `PUT /api/v1/usuarios/{id}` para editar el nombre y el correo y `PATCH /api/v1/usuarios/{id}/desactivar` para dar de baja la cuenta. Una cuenta desactivada sale del listado de cuentas activas de Kaiju y pierde el acceso. El borrado con `DELETE` archiva el perfil y anonimiza la cuenta, pero conserva las compras y solicitudes vinculadas.
 
 ## Primer administrador
 

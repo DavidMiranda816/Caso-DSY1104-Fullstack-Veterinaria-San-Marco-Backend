@@ -35,7 +35,7 @@ import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
 
 /**
  * No ejecutar hasta autorizar una instancia MySQL local dedicada en el puerto 3307,
- * con el esquema V1-V7 preparado y una cuenta limitada a solicitudes_api_test.
+ * con el esquema V1-V8 preparado y una cuenta limitada a solicitudes_api_test.
  * No toma DB_URL/DB_USERNAME/DB_PASSWORD ni importa application.properties.
  * Flyway permanece desactivado y Hibernate solo valida el esquema.
  */

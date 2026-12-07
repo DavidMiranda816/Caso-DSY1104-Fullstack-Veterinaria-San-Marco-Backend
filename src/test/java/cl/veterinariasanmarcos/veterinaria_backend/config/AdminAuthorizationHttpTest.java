@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -97,6 +98,30 @@ class AdminAuthorizationHttpTest {
         mockMvc.perform(get("/api/v1/usuarios/404")
                         .header("Authorization", "Bearer " + token("7", "ADMIN", 60)))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void activeAdminCanDeleteUser() throws Exception {
+        when(usuarioRepository.findById(7L))
+                .thenReturn(Optional.of(usuario(7L, "ADMIN", true)));
+
+        mockMvc.perform(delete("/api/v1/usuarios/2")
+                        .header("Authorization", "Bearer " + token("7", "ADMIN", 60)))
+                .andExpect(status().isNoContent());
+
+        org.mockito.Mockito.verify(usuarioService).eliminar(2L);
+    }
+
+    @Test
+    void nonAdminCannotDeleteUser() throws Exception {
+        when(usuarioRepository.findById(8L))
+                .thenReturn(Optional.of(usuario(8L, "RECEPCIONISTA", true)));
+
+        mockMvc.perform(delete("/api/v1/usuarios/2")
+                        .header("Authorization", "Bearer " + token("8", "RECEPCIONISTA", 60)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(usuarioService);
     }
 
     @Test
