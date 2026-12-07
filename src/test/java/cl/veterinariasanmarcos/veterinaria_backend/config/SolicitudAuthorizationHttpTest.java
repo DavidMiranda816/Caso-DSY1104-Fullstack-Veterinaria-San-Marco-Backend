@@ -45,6 +45,7 @@ import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.MascotaRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.ServicioRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.services.SolicitudService;
+import cl.veterinariasanmarcos.veterinaria_backend.services.AgendaBloqueoService;
 import cl.veterinariasanmarcos.veterinaria_backend.services.DisponibilidadService;
 import cl.veterinariasanmarcos.veterinaria_backend.services.ServicioCompatibilidadService;
 
@@ -71,6 +72,7 @@ class SolicitudAuthorizationHttpTest {
     @MockitoBean private ServicioRepository servicios;
     @MockitoBean private DisponibilidadService disponibilidad;
     @MockitoBean private ServicioCompatibilidadService compatibilidad;
+    @MockitoBean private AgendaBloqueoService agendaBloqueo;
     private Solicitud solicitud;
 
     @BeforeEach
@@ -84,6 +86,7 @@ class SolicitudAuthorizationHttpTest {
         solicitud.setFechaHora(LocalDateTime.of(2099, 11, 22, 10, 30));
         solicitud.setFechaCreacion(LocalDateTime.of(2026, 11, 26, 10, 0));
         when(solicitudes.findById(15L)).thenReturn(Optional.of(solicitud));
+        when(solicitudes.findByIdForUpdate(15L)).thenReturn(Optional.of(solicitud));
         when(solicitudes.findByIdAndClienteId(15L, 101L)).thenReturn(Optional.of(solicitud));
         when(solicitudes.findByClienteIdOrderByFechaHoraAscIdAsc(101L)).thenReturn(List.of(solicitud));
         when(solicitudes.findAllByOrderByFechaHoraAscIdAsc()).thenReturn(List.of(solicitud));
@@ -98,12 +101,12 @@ class SolicitudAuthorizationHttpTest {
         mascota.setNombre("Firulais");
         mascota.setActivo(true);
         mascota.setEspecie(EspecieMascota.builder().id(1L).codigo("PERRO").build());
-        when(mascotas.findByIdAndPropietarioId(1L, 101L)).thenReturn(Optional.of(mascota));
+        when(mascotas.findByIdAndPropietarioIdForUpdate(1L, 101L)).thenReturn(Optional.of(mascota));
         Servicio servicio = Servicio.builder().id(2L).codigo("SV001").nombre("Consulta general")
                 .duracionMinutos(30).precio(new java.math.BigDecimal("15000"))
                 .activo(true).requiereCoordinacion(false).build();
-        when(servicios.findByIdAndActivoTrue(2L)).thenReturn(Optional.of(servicio));
-        when(disponibilidad.validarInicio(any(), eq(30))).thenReturn(LocalDateTime.of(2099, 11, 22, 11, 0));
+        when(servicios.findByIdAndActivoTrueForUpdate(2L)).thenReturn(Optional.of(servicio));
+        when(disponibilidad.validarInicioActual(any(), eq(30))).thenReturn(LocalDateTime.of(2099, 11, 22, 11, 0));
     }
 
     @ParameterizedTest

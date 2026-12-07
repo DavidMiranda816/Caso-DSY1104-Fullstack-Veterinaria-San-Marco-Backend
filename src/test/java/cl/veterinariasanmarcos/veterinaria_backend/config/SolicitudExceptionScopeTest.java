@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -73,5 +74,15 @@ class SolicitudExceptionScopeTest {
         mvc.perform(get("/api/productos"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensaje").value("Los datos entran en conflicto con un registro existente"));
+    }
+
+    @Test
+    void bloqueoTransitorioDeAgendaDevuelve503() throws Exception {
+        when(productos.listar()).thenThrow(new CannotAcquireLockException("mutex ocupado"));
+
+        mvc.perform(get("/api/productos"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.mensaje").value(
+                        "No fue posible procesar la reserva en este momento. Intente nuevamente."));
     }
 }

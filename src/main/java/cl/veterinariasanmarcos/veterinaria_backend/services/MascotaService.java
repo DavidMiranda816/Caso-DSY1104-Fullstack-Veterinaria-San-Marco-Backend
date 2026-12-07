@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,13 +32,21 @@ public class MascotaService {
     private final EspecieMascotaRepository especies;
     private final UsuarioRepository usuarios;
     private final MascotaMapper mapper;
+    private final ObjectProvider<AgendaBloqueoService> agendaBloqueo;
 
-    public MascotaService(MascotaRepository mascotas, EspecieMascotaRepository especies,
+    MascotaService(MascotaRepository mascotas, EspecieMascotaRepository especies,
             UsuarioRepository usuarios, MascotaMapper mapper) {
+        this(mascotas, especies, usuarios, mapper, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public MascotaService(MascotaRepository mascotas, EspecieMascotaRepository especies,
+            UsuarioRepository usuarios, MascotaMapper mapper, ObjectProvider<AgendaBloqueoService> agendaBloqueo) {
         this.mascotas = mascotas;
         this.especies = especies;
         this.usuarios = usuarios;
         this.mapper = mapper;
+        this.agendaBloqueo = agendaBloqueo;
     }
 
     @Transactional(readOnly = true)
@@ -76,9 +85,12 @@ public class MascotaService {
 
     public MascotaResponse actualizar(Long id, MascotaUpdateRequest request, Authentication authentication) {
         exigirRol(authentication, "CLIENTE", "RECEPCIONISTA", "ADMIN");
+        adquirirBloqueo();
         Mascota mascota = tieneRol(authentication, "CLIENTE")
-                ? mascotas.findByIdAndPropietarioId(id, idUsuario(authentication)).orElseThrow(this::noEncontrada)
-                : mascotas.findById(id).orElseThrow(this::noEncontrada);
+                ? (bloqueoConfigurado() ? mascotas.findByIdAndPropietarioIdForUpdate(id, idUsuario(authentication))
+                        : mascotas.findByIdAndPropietarioId(id, idUsuario(authentication))).orElseThrow(this::noEncontrada)
+                : (bloqueoConfigurado() ? mascotas.findByIdForUpdate(id) : mascotas.findById(id))
+                        .orElseThrow(this::noEncontrada);
         if (!Boolean.TRUE.equals(mascota.getActivo())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "No se puede actualizar una mascota inactiva");
@@ -92,6 +104,7 @@ public class MascotaService {
 
     public void desactivar(Long id, Authentication authentication) {
         exigirRol(authentication, "CLIENTE", "ADMIN");
+        adquirirBloqueo();
         Mascota mascota = tieneRol(authentication, "CLIENTE")
                 ? mascotas.findByIdAndPropietarioId(id, idUsuario(authentication)).orElseThrow(this::noEncontrada)
                 : mascotas.findById(id).orElseThrow(this::noEncontrada);
@@ -204,5 +217,15 @@ public class MascotaService {
 
     private ResponseStatusException usuarioNoValido() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "El propietario debe ser un CLIENTE activo");
+    }
+
+    private void adquirirBloqueo() {
+        if (agendaBloqueo != null) {
+            agendaBloqueo.getObject().adquirir();
+        }
+    }
+
+    private boolean bloqueoConfigurado() {
+        return agendaBloqueo != null;
     }
 }

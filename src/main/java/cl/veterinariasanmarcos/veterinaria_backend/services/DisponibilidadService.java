@@ -27,15 +27,28 @@ public class DisponibilidadService {
 
     private final ServicioRepository servicios;
     private final HorarioAtencionRepository horarios;
+    private final AgendaOcupacionService ocupacion;
     private final Clock clock;
 
     public DisponibilidadService(ServicioRepository servicios, HorarioAtencionRepository horarios) {
-        this(servicios, horarios, Clock.system(ZONA_HORARIA));
+        this(servicios, horarios, null, Clock.system(ZONA_HORARIA));
     }
 
     DisponibilidadService(ServicioRepository servicios, HorarioAtencionRepository horarios, Clock clock) {
+        this(servicios, horarios, null, clock);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public DisponibilidadService(ServicioRepository servicios, HorarioAtencionRepository horarios,
+            AgendaOcupacionService ocupacion) {
+        this(servicios, horarios, ocupacion, Clock.system(ZONA_HORARIA));
+    }
+
+    DisponibilidadService(ServicioRepository servicios, HorarioAtencionRepository horarios,
+            AgendaOcupacionService ocupacion, Clock clock) {
         this.servicios = servicios;
         this.horarios = horarios;
+        this.ocupacion = ocupacion;
         this.clock = clock.withZone(ZONA_HORARIA);
     }
 
@@ -58,8 +71,11 @@ public class DisponibilidadService {
 
         HorarioAtencion horario = horarios.findByDiaSemanaAndActivoTrue(fecha.getDayOfWeek().getValue())
                 .orElse(null);
+        List<cl.veterinariasanmarcos.veterinaria_backend.model.Solicitud> ocupantes = horario == null
+                || !Boolean.TRUE.equals(horario.getActivo()) || ocupacion == null
+                        ? List.of() : ocupacion.ocupantesDia(fecha, false);
         List<LocalTime> horas = horario == null || !Boolean.TRUE.equals(horario.getActivo())
-                ? List.of() : calcularHoras(servicio, horario, fecha, ahora);
+                ? List.of() : calcularHoras(servicio, horario, fecha, ahora, ocupantes);
         return DisponibilidadResponse.builder()
                 .servicioId(servicio.getId())
                 .fecha(fecha)
@@ -67,9 +83,18 @@ public class DisponibilidadService {
                 .duracionMinutos(servicio.getDuracionMinutos())
                 .requiereCoordinacion(false)
                 .disponible(!horas.isEmpty())
-                .disponibilidadReal(false)
+                .disponibilidadReal(ocupacion != null)
                 .horasInicio(horas)
                 .build();
+    }
+
+    public LocalDateTime validarInicioActual(LocalDateTime inicio, int duracionMinutos) {
+        if (inicio != null) {
+            horarios.findByDiaSemanaAndActivoTrueForUpdate(inicio.getDayOfWeek().getValue())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                            "El día no tiene atención disponible"));
+        }
+        return validarInicio(inicio, duracionMinutos);
     }
 
     public LocalDateTime validarInicio(LocalDateTime inicio, int duracionMinutos) {
@@ -98,6 +123,15 @@ public class DisponibilidadService {
         return fin;
     }
 
+    public void validarInicioSinDuracionActual(LocalDateTime inicio) {
+        if (inicio != null) {
+            horarios.findByDiaSemanaAndActivoTrueForUpdate(inicio.getDayOfWeek().getValue())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                            "El día no tiene atención disponible"));
+        }
+        validarInicioSinDuracion(inicio);
+    }
+
     public void validarInicioSinDuracion(LocalDateTime inicio) {
         if (inicio == null || !inicio.isAfter(LocalDateTime.now(clock))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -118,8 +152,36 @@ public class DisponibilidadService {
         }
     }
 
+    public void validarDisponibilidad(LocalDateTime inicio, LocalDateTime fin, Long excluirId) {
+        if (ocupacion == null) {
+            return;
+        }
+        HorarioAtencion horario = horarios.findByDiaSemanaAndActivoTrueForUpdate(inicio.getDayOfWeek().getValue())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "El día no tiene atención disponible"));
+        if (!ocupacion.disponible(inicio, fin, excluirId, horario, true)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El horario seleccionado ya no está disponible. Seleccione otro horario.");
+        }
+    }
+
+    public void validarDisponibilidadSinDuracion(LocalDateTime inicio, Long excluirId) {
+        if (ocupacion == null) {
+            return;
+        }
+        HorarioAtencion horario = horarios.findByDiaSemanaAndActivoTrueForUpdate(inicio.getDayOfWeek().getValue())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "El día no tiene atención disponible"));
+        LocalDateTime cierre = inicio.toLocalDate().atTime(horario.getHoraCierre());
+        if (!ocupacion.disponible(inicio, cierre, excluirId, horario, true)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El horario seleccionado ya no está disponible. Seleccione otro horario.");
+        }
+    }
+
     private List<LocalTime> calcularHoras(Servicio servicio, HorarioAtencion horario,
-            LocalDate fecha, LocalDateTime ahora) {
+            LocalDate fecha, LocalDateTime ahora,
+            List<cl.veterinariasanmarcos.veterinaria_backend.model.Solicitud> ocupantes) {
         LocalTime apertura = horario.getHoraApertura();
         LocalTime cierre = horario.getHoraCierre();
         if (apertura == null || cierre == null || !apertura.isBefore(cierre)
@@ -134,7 +196,9 @@ public class DisponibilidadService {
                 continue;
             }
             LocalDateTime fin = inicioFechaHora.plusMinutes(servicio.getDuracionMinutos());
-            if (fin.toLocalDate().equals(fecha) && !fin.toLocalTime().isAfter(cierre)) {
+            if (fin.toLocalDate().equals(fecha) && !fin.toLocalTime().isAfter(cierre)
+                    && (ocupacion == null || ocupacion.disponible(ocupantes, inicioFechaHora,
+                            fin, null, horario))) {
                 resultado.add(inicio);
             }
             if (inicio.equals(cierre)) {

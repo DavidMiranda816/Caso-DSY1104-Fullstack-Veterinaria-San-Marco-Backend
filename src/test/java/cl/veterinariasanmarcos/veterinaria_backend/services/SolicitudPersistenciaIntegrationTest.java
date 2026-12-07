@@ -18,6 +18,7 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -45,11 +46,12 @@ import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
 
 /**
  * No ejecutar hasta autorizar una instancia MySQL local dedicada en el puerto 3307,
- * con el esquema V1-V11 preparado y una cuenta limitada a solicitudes_api_test.
+ * con el esquema V1-V12 preparado y una cuenta limitada a solicitudes_api_test.
  * No toma DB_URL/DB_USERNAME/DB_PASSWORD ni importa application.properties.
  * Flyway permanece desactivado y Hibernate solo valida el esquema.
  */
 @EnabledIfSystemProperty(named = "solicitudes.integration.enabled", matches = "true")
+@ContextConfiguration(initializers = LocalMySqlIntegrationSafety.class)
 @SpringBootTest(classes = SolicitudPersistenciaIntegrationTest.Config.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
             "spring.config.location=optional:classpath:/solicitudes-integration-isolated.properties",
@@ -67,7 +69,8 @@ class SolicitudPersistenciaIntegrationTest {
     @EntityScan(basePackageClasses = Solicitud.class)
     @EnableJpaRepositories(basePackageClasses = SolicitudRepository.class)
     @Import({SolicitudService.class, SolicitudMapper.class, DisponibilidadService.class,
-            ServicioCompatibilidadService.class})
+            ServicioCompatibilidadService.class, AgendaBloqueoService.class,
+            AgendaOcupacionService.class})
     static class Config { }
 
     @Autowired private SolicitudService service;

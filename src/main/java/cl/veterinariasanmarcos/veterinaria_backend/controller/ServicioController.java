@@ -42,12 +42,12 @@ public class ServicioController {
 
     @GetMapping("/{id}/disponibilidad")
     @io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "bearerAuth")
-    @Operation(summary = "Consultar disponibilidad base",
+    @Operation(summary = "Consultar disponibilidad real",
             description = "Solo usuarios autenticados con rol CLIENTE, RECEPCIONISTA o ADMIN. "
                     + "Usa America/Santiago, intervalos de 15 minutos y la duración persistida del servicio. "
-                    + "La respuesta es teórica y no considera solicitudes existentes.")
+                    + "La respuesta considera las solicitudes persistidas que ocupan agenda; el POST revalida antes de guardar.")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Horarios base calculados"),
+            @ApiResponse(responseCode = "200", description = "Horarios disponibles calculados desde la agenda persistida"),
             @ApiResponse(responseCode = "400", description = "Fecha ausente, inválida o pasada"),
             @ApiResponse(responseCode = "404", description = "Servicio inexistente o inactivo"),
             @ApiResponse(responseCode = "409", description = "El servicio requiere coordinación directa con recepción")

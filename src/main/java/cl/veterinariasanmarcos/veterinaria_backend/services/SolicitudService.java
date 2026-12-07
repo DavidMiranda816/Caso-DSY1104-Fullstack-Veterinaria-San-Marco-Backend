@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -34,14 +35,14 @@ public class SolicitudService {
     private final SolicitudMapper mapper;
     private final DisponibilidadService disponibilidad;
     private final ServicioCompatibilidadService compatibilidad;
+    private final ObjectProvider<AgendaBloqueoService> agendaBloqueo;
     private final Clock clock;
 
-    @Autowired
-    public SolicitudService(SolicitudRepository solicitudes, UsuarioRepository usuarios, MascotaRepository mascotas,
+    SolicitudService(SolicitudRepository solicitudes, UsuarioRepository usuarios, MascotaRepository mascotas,
             ServicioRepository servicios, SolicitudMapper mapper, DisponibilidadService disponibilidad,
             ServicioCompatibilidadService compatibilidad) {
         this(solicitudes, usuarios, mascotas, servicios, mapper, disponibilidad, compatibilidad,
-                Clock.system(ZoneId.of("America/Santiago")));
+                null, Clock.system(ZoneId.of("America/Santiago")));
     }
 
     SolicitudService(SolicitudRepository solicitudes, UsuarioRepository usuarios, SolicitudMapper mapper, Clock clock) {
@@ -51,6 +52,14 @@ public class SolicitudService {
     SolicitudService(SolicitudRepository solicitudes, UsuarioRepository usuarios, MascotaRepository mascotas,
             ServicioRepository servicios, SolicitudMapper mapper, DisponibilidadService disponibilidad,
             ServicioCompatibilidadService compatibilidad, Clock clock) {
+        this(solicitudes, usuarios, mascotas, servicios, mapper, disponibilidad, compatibilidad,
+                null, clock);
+    }
+
+    SolicitudService(SolicitudRepository solicitudes, UsuarioRepository usuarios, MascotaRepository mascotas,
+            ServicioRepository servicios, SolicitudMapper mapper, DisponibilidadService disponibilidad,
+            ServicioCompatibilidadService compatibilidad, ObjectProvider<AgendaBloqueoService> agendaBloqueo,
+            Clock clock) {
         this.solicitudes = solicitudes;
         this.usuarios = usuarios;
         this.mascotas = mascotas;
@@ -58,12 +67,22 @@ public class SolicitudService {
         this.mapper = mapper;
         this.disponibilidad = disponibilidad;
         this.compatibilidad = compatibilidad;
+        this.agendaBloqueo = agendaBloqueo;
         this.clock = clock;
+    }
+
+    @Autowired
+    public SolicitudService(SolicitudRepository solicitudes, UsuarioRepository usuarios, MascotaRepository mascotas,
+            ServicioRepository servicios, SolicitudMapper mapper, DisponibilidadService disponibilidad,
+            ServicioCompatibilidadService compatibilidad, ObjectProvider<AgendaBloqueoService> agendaBloqueo) {
+        this(solicitudes, usuarios, mascotas, servicios, mapper, disponibilidad, compatibilidad,
+                agendaBloqueo, Clock.system(ZoneId.of("America/Santiago")));
     }
 
     @Transactional
     public SolicitudResponse crear(SolicitudRequest request, Authentication authentication) {
         exigirRol(authentication, "CLIENTE");
+        adquirirBloqueo();
         validarFechaFutura(request.getFechaHora());
         var cliente = usuarios.findById(idUsuario(authentication))
                 .filter(usuario -> Boolean.TRUE.equals(usuario.getActivo())
@@ -74,17 +93,23 @@ public class SolicitudService {
         if (mascotas == null || servicios == null || disponibilidad == null || compatibilidad == null) {
             throw new IllegalStateException("Las dependencias de reservas no están configuradas");
         }
-        var mascota = mascotas.findByIdAndPropietarioId(request.getMascotaId(), cliente.getId())
+        var mascota = (bloqueoConfigurado()
+                ? mascotas.findByIdAndPropietarioIdForUpdate(request.getMascotaId(), cliente.getId())
+                : mascotas.findByIdAndPropietarioId(request.getMascotaId(), cliente.getId()))
                 .filter(m -> Boolean.TRUE.equals(m.getActivo()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Mascota no encontrada"));
-        var servicio = servicios.findByIdAndActivoTrue(request.getServicioId()).orElseThrow(
+        var servicio = (bloqueoConfigurado() ? servicios.findByIdAndActivoTrueForUpdate(request.getServicioId())
+                : servicios.findByIdAndActivoTrue(request.getServicioId())).orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Servicio no encontrado"));
         if (Boolean.TRUE.equals(servicio.getRequiereCoordinacion())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "El servicio requiere coordinación directa con recepción");
         }
         compatibilidad.validar(mascota, servicio);
-        LocalDateTime fechaFin = disponibilidad.validarInicio(request.getFechaHora(), servicio.getDuracionMinutos());
+        LocalDateTime fechaFin = bloqueoConfigurado()
+                ? disponibilidad.validarInicioActual(request.getFechaHora(), servicio.getDuracionMinutos())
+                : disponibilidad.validarInicio(request.getFechaHora(), servicio.getDuracionMinutos());
+        disponibilidad.validarDisponibilidad(request.getFechaHora(), fechaFin, null);
 
         Solicitud solicitud = new Solicitud();
         solicitud.setCliente(cliente);
@@ -113,7 +138,7 @@ public class SolicitudService {
         exigirRol(authentication, "CLIENTE", "RECEPCIONISTA", "ADMIN");
         var solicitud = tieneRol(authentication, "CLIENTE")
                 ? solicitudes.findByIdAndClienteId(id, idUsuario(authentication)).orElseThrow(this::noEncontrada)
-                : buscar(id);
+                : solicitudes.findById(id).orElseThrow(this::noEncontrada);
         return mapper.toResponse(solicitud);
     }
 
@@ -129,7 +154,8 @@ public class SolicitudService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "fechaHora solo se admite al reprogramar");
         }
 
-        Solicitud solicitud = buscar(id);
+        adquirirBloqueo();
+        Solicitud solicitud = buscarParaEscritura(id);
         if (!solicitud.getEstado().permite(request.getEstado())) {
             String mensaje = request.getEstado() == EstadoSolicitud.COMPLETADA
                     ? "La solicitud solo puede completarse cuando está CONFIRMADA"
@@ -138,10 +164,18 @@ public class SolicitudService {
         }
         if (request.getEstado() == EstadoSolicitud.REPROGRAMADA) {
             if (solicitud.getDuracionReservadaMinutos() != null && disponibilidad != null) {
-                solicitud.setFechaHoraFin(disponibilidad.validarInicio(request.getFechaHora(),
-                        solicitud.getDuracionReservadaMinutos()));
+                LocalDateTime nuevaFechaHoraFin = bloqueoConfigurado()
+                        ? disponibilidad.validarInicioActual(request.getFechaHora(), solicitud.getDuracionReservadaMinutos())
+                        : disponibilidad.validarInicio(request.getFechaHora(), solicitud.getDuracionReservadaMinutos());
+                disponibilidad.validarDisponibilidad(request.getFechaHora(), nuevaFechaHoraFin, id);
+                solicitud.setFechaHoraFin(nuevaFechaHoraFin);
             } else if (disponibilidad != null) {
-                disponibilidad.validarInicioSinDuracion(request.getFechaHora());
+                if (bloqueoConfigurado()) {
+                    disponibilidad.validarInicioSinDuracionActual(request.getFechaHora());
+                } else {
+                    disponibilidad.validarInicioSinDuracion(request.getFechaHora());
+                }
+                disponibilidad.validarDisponibilidadSinDuracion(request.getFechaHora(), id);
             }
             solicitud.setFechaHora(request.getFechaHora());
         }
@@ -152,12 +186,24 @@ public class SolicitudService {
     @Transactional
     public void eliminar(Long id, Authentication authentication) {
         exigirRol(authentication, "ADMIN");
-        solicitudes.delete(buscar(id));
+        adquirirBloqueo();
+        solicitudes.delete(buscarParaEscritura(id));
         solicitudes.flush();
     }
 
-    private Solicitud buscar(Long id) {
-        return solicitudes.findById(id).orElseThrow(this::noEncontrada);
+    private Solicitud buscarParaEscritura(Long id) {
+        return (bloqueoConfigurado() ? solicitudes.findByIdForUpdate(id) : solicitudes.findById(id))
+                .orElseThrow(this::noEncontrada);
+    }
+
+    private void adquirirBloqueo() {
+        if (agendaBloqueo != null) {
+            agendaBloqueo.getObject().adquirir();
+        }
+    }
+
+    private boolean bloqueoConfigurado() {
+        return agendaBloqueo != null;
     }
 
     private ResponseStatusException noEncontrada() {

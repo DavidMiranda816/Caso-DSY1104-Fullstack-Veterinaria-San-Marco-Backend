@@ -4,6 +4,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,10 +20,18 @@ public class ServicioService {
     private final CategoriaServicioRepository categorias;
     private final EspecieServicioRepository especies;
     private final ServicioMapper mapper;
+    private final ObjectProvider<AgendaBloqueoService> agendaBloqueo;
 
-    public ServicioService(ServicioRepository servicios, CategoriaServicioRepository categorias,
+    ServicioService(ServicioRepository servicios, CategoriaServicioRepository categorias,
             EspecieServicioRepository especies, ServicioMapper mapper) {
+        this(servicios, categorias, especies, mapper, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ServicioService(ServicioRepository servicios, CategoriaServicioRepository categorias,
+            EspecieServicioRepository especies, ServicioMapper mapper, ObjectProvider<AgendaBloqueoService> agendaBloqueo) {
         this.servicios = servicios; this.categorias = categorias; this.especies = especies; this.mapper = mapper;
+        this.agendaBloqueo = agendaBloqueo;
     }
 
     @Transactional(readOnly = true)
@@ -41,11 +50,15 @@ public class ServicioService {
     public ServicioResponse crear(ServicioRequest r) { return guardar(new Servicio(), r); }
 
     public ServicioResponse actualizar(Long id, ServicioRequest r) {
-        return guardar(servicios.findById(id).orElseThrow(this::noEncontrado), r);
+        adquirirBloqueo();
+        return guardar((bloqueoConfigurado() ? servicios.findByIdForUpdate(id) : servicios.findById(id))
+                .orElseThrow(this::noEncontrado), r);
     }
 
     public void desactivar(Long id) {
-        Servicio s = servicios.findById(id).orElseThrow(this::noEncontrado);
+        adquirirBloqueo();
+        Servicio s = (bloqueoConfigurado() ? servicios.findByIdForUpdate(id) : servicios.findById(id))
+                .orElseThrow(this::noEncontrado);
         s.setActivo(false); servicios.saveAndFlush(s);
     }
 
@@ -71,4 +84,14 @@ public class ServicioService {
     }
 
     private ResponseStatusException noEncontrado() { return new ResponseStatusException(HttpStatus.NOT_FOUND, "Servicio no encontrado"); }
+
+    private void adquirirBloqueo() {
+        if (agendaBloqueo != null) {
+            agendaBloqueo.getObject().adquirir();
+        }
+    }
+
+    private boolean bloqueoConfigurado() {
+        return agendaBloqueo != null;
+    }
 }

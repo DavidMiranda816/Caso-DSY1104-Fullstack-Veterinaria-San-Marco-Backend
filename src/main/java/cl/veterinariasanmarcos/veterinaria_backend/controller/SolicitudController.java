@@ -48,7 +48,7 @@ public class SolicitudController {
     }
 
     @PostMapping
-    @Operation(summary = "Crear una cita", description = "Solo CLIENTE. mascotaId y servicioId son obligatorios; el propietario se obtiene del JWT. El servidor calcula precio, duración, fechaHoraFin y estado PENDIENTE. Se validan compatibilidad, coordinación y horario teórico. La ocupación real todavía no se considera.",
+    @Operation(summary = "Crear una cita", description = "Solo CLIENTE. mascotaId y servicioId son obligatorios; el propietario se obtiene del JWT. El servidor calcula precio, duración, fechaHoraFin y estado PENDIENTE. Se validan compatibilidad, coordinación, horario y ocupación real de la agenda.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(schema = @Schema(implementation = SolicitudRequest.class),
                             examples = @ExampleObject(value = """
@@ -58,7 +58,11 @@ public class SolicitudController {
             @ApiResponse(responseCode = "201", description = "Cita creada",
                     content = @Content(schema = @Schema(implementation = SolicitudResponse.class))),
             @ApiResponse(responseCode = "400", description = "Campos inválidos o fecha no futura",
-                    content = @Content(examples = @ExampleObject(value = "{\"mensaje\":\"Datos de entrada inválidos\"}")))
+                    content = @Content(examples = @ExampleObject(value = "{\"mensaje\":\"Datos de entrada inválidos\"}"))),
+            @ApiResponse(responseCode = "404", description = "Mascota o servicio inexistente, inactivo o no perteneciente al cliente",
+                    content = @Content),
+            @ApiResponse(responseCode = "409", description = "Incompatibilidad, coordinación requerida o horario ocupado",
+                    content = @Content(examples = @ExampleObject(value = "{\"mensaje\":\"El horario seleccionado ya no está disponible. Seleccione otro horario.\"}")))
     })
     public ResponseEntity<SolicitudResponse> crear(@Valid @RequestBody SolicitudRequest request,
             Authentication authentication) {

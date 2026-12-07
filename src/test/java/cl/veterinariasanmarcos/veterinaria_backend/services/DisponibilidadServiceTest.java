@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -36,6 +37,7 @@ class DisponibilidadServiceTest {
 
     @Mock private ServicioRepository servicios;
     @Mock private HorarioAtencionRepository horarios;
+    @Mock private AgendaOcupacionService ocupacion;
     private DisponibilidadService service;
 
     @BeforeEach
@@ -146,6 +148,21 @@ class DisponibilidadServiceTest {
         var response = service.consultar(1L, FECHA);
 
         assertTrue(response.getHorasInicio().isEmpty());
+    }
+
+    @Test
+    void disponibilidadRealConsultaOcupacionUnaVezYNoAdquiereMutex() {
+        service = new DisponibilidadService(servicios, horarios, ocupacion, CLOCK);
+        when(servicios.findByIdAndActivoTrue(1L)).thenReturn(Optional.of(servicio(30, false)));
+        when(horarios.findByDiaSemanaAndActivoTrue(1)).thenReturn(Optional.of(horario(9, 18)));
+        when(ocupacion.ocupantesDia(FECHA, false)).thenReturn(java.util.List.of());
+
+        var response = service.consultar(1L, FECHA);
+
+        assertTrue(response.getDisponibilidadReal());
+        assertTrue(response.getHorasInicio().isEmpty());
+        verify(ocupacion).ocupantesDia(FECHA, false);
+        verify(ocupacion, org.mockito.Mockito.never()).ocupantesDia(FECHA, true);
     }
 
     private Servicio servicio(int duracion, boolean coordinacion) {

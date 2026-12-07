@@ -12,7 +12,7 @@ import lombok.Data;
 
 @Data
 @Builder
-@Schema(description = "Horarios base de atención. No representa disponibilidad real frente a reservas existentes.")
+@Schema(description = "Horarios de disponibilidad real considerando solicitudes que ocupan agenda.")
 public class DisponibilidadResponse {
     private Long servicioId;
     @JsonFormat(pattern = "yyyy-MM-dd")
@@ -20,9 +20,9 @@ public class DisponibilidadResponse {
     private String zonaHoraria;
     private Integer duracionMinutos;
     private Boolean requiereCoordinacion;
-    @Schema(description = "Indica si existe al menos un horario base válido.")
+    @Schema(description = "Indica si existe al menos un horario disponible.")
     private Boolean disponible;
-    @Schema(description = "Siempre false en esta etapa; aún no considera solicitudes existentes.")
+    @Schema(description = "Indica que la respuesta considera la ocupacion persistida de la agenda.")
     private Boolean disponibilidadReal;
     @JsonFormat(pattern = "HH:mm")
     private List<LocalTime> horasInicio;

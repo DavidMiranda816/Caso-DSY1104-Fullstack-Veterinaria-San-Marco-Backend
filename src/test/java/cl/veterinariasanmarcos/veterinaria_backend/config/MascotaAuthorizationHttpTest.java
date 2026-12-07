@@ -46,6 +46,7 @@ import cl.veterinariasanmarcos.veterinaria_backend.repository.EspecieMascotaRepo
 import cl.veterinariasanmarcos.veterinaria_backend.repository.MascotaRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.services.MascotaService;
+import cl.veterinariasanmarcos.veterinaria_backend.services.AgendaBloqueoService;
 
 @WebMvcTest(MascotaController.class)
 @Import({SecurityConfig.class, MascotaService.class, MascotaMapper.class, ApiExceptionHandler.class})
@@ -57,6 +58,7 @@ import cl.veterinariasanmarcos.veterinaria_backend.services.MascotaService;
         "app.cors.allowed-origins=http://localhost"
 })
 class MascotaAuthorizationHttpTest {
+    @MockitoBean private AgendaBloqueoService agendaBloqueo;
     private static final String BASE = "/api/v1/mascotas";
     private static final String BODY = """
             {"nombre":"Firulais","especie":"PERRO","raza":"Mestizo","pesoKg":4.20}
@@ -148,6 +150,7 @@ class MascotaAuthorizationHttpTest {
     @Test
     void clienteAjenoRecibe404YValidacionesReciben400() throws Exception {
         when(mascotas.findByIdAndPropietarioId(10L, 101L)).thenReturn(Optional.empty());
+        when(mascotas.findByIdAndPropietarioIdForUpdate(10L, 101L)).thenReturn(Optional.empty());
         mvc.perform(put(BASE + "/10").header("Authorization", token("CLIENTE", 101L))
                         .contentType(MediaType.APPLICATION_JSON).content(UPDATE_BODY))
                 .andExpect(status().isNotFound());
@@ -165,6 +168,7 @@ class MascotaAuthorizationHttpTest {
     @Test
     void actualizacionValidaNoCambiaPropietarioYRechazaMascotaInactiva() throws Exception {
         when(mascotas.findByIdAndPropietarioId(10L, 101L)).thenReturn(Optional.of(mascota(10L, 101L, true)));
+        when(mascotas.findByIdAndPropietarioIdForUpdate(10L, 101L)).thenReturn(Optional.of(mascota(10L, 101L, true)));
         mvc.perform(put(BASE + "/10").header("Authorization", token("CLIENTE", 101L))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(UPDATE_BODY.replace("}", ",\"propietarioId\":202}")))
@@ -172,6 +176,7 @@ class MascotaAuthorizationHttpTest {
                 .andExpect(jsonPath("$.propietarioId").value(101));
 
         when(mascotas.findByIdAndPropietarioId(11L, 101L)).thenReturn(Optional.of(mascota(11L, 101L, false)));
+        when(mascotas.findByIdAndPropietarioIdForUpdate(11L, 101L)).thenReturn(Optional.of(mascota(11L, 101L, false)));
         mvc.perform(put(BASE + "/11").header("Authorization", token("CLIENTE", 101L))
                         .contentType(MediaType.APPLICATION_JSON).content(UPDATE_BODY))
                 .andExpect(status().isConflict());
@@ -180,6 +185,7 @@ class MascotaAuthorizationHttpTest {
     @Test
     void versionDebeSerCorrectaNoPuedeFaltarNiSerNegativa() throws Exception {
         when(mascotas.findByIdAndPropietarioId(10L, 101L)).thenReturn(Optional.of(mascota(10L, 101L, true)));
+        when(mascotas.findByIdAndPropietarioIdForUpdate(10L, 101L)).thenReturn(Optional.of(mascota(10L, 101L, true)));
         mvc.perform(put(BASE + "/10").header("Authorization", token("CLIENTE", 101L))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(UPDATE_BODY.replace(",\"version\":0", ",\"version\":-1")))
@@ -191,6 +197,7 @@ class MascotaAuthorizationHttpTest {
         Mascota desactualizada = mascota(10L, 101L, true);
         desactualizada.setVersion(1L);
         when(mascotas.findByIdAndPropietarioId(10L, 101L)).thenReturn(Optional.of(desactualizada));
+        when(mascotas.findByIdAndPropietarioIdForUpdate(10L, 101L)).thenReturn(Optional.of(desactualizada));
         mvc.perform(put(BASE + "/10").header("Authorization", token("CLIENTE", 101L))
                         .contentType(MediaType.APPLICATION_JSON).content(UPDATE_BODY))
                 .andExpect(status().isConflict());
@@ -210,6 +217,7 @@ class MascotaAuthorizationHttpTest {
 
         clearInvocations(mascotas);
         when(mascotas.findByIdAndPropietarioId(10L, 101L)).thenReturn(Optional.of(mascota(10L, 101L, false)));
+        when(mascotas.findByIdAndPropietarioIdForUpdate(10L, 101L)).thenReturn(Optional.of(mascota(10L, 101L, false)));
         mvc.perform(patch(BASE + "/10/desactivar").header("Authorization", token("CLIENTE", 101L)))
                 .andExpect(status().isNoContent());
         verify(mascotas, never()).saveAndFlush(any(Mascota.class));
@@ -226,6 +234,7 @@ class MascotaAuthorizationHttpTest {
     @Test
     void conflictoDeVersionSeDevuelveComo409() throws Exception {
         when(mascotas.findByIdAndPropietarioId(10L, 101L)).thenReturn(Optional.of(mascota(10L, 101L, true)));
+        when(mascotas.findByIdAndPropietarioIdForUpdate(10L, 101L)).thenReturn(Optional.of(mascota(10L, 101L, true)));
         doThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(Mascota.class, 10L))
                 .when(mascotas).saveAndFlush(any(Mascota.class));
 

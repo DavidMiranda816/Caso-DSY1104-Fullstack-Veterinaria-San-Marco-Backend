@@ -20,12 +20,14 @@ import cl.veterinariasanmarcos.veterinaria_backend.controller.ServicioController
 import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.services.DisponibilidadService;
 import cl.veterinariasanmarcos.veterinaria_backend.services.ServicioService;
+import cl.veterinariasanmarcos.veterinaria_backend.services.AgendaBloqueoService;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.DisponibilidadResponse;
 
 @WebMvcTest(controllers = ServicioController.class)
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = {"app.jwt.secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "app.jwt.issuer=test-issuer", "app.jwt.duration-seconds=3600", "app.cors.allowed-origins=http://localhost"})
 class ServicioAuthorizationHttpTest {
+    @MockitoBean private AgendaBloqueoService agendaBloqueo;
     @Autowired MockMvc mockMvc;
     @Autowired JwtEncoder jwtEncoder;
     @MockitoBean UsuarioRepository usuarios;
