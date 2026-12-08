@@ -68,15 +68,31 @@ public class CompraService {
         }
 
         compra.setTotal(total);
+        compra.setPreciosVerificados(true);
 
         Compra guardada = compras.save(compra);
 
+        return respuesta(guardada);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<CompraResponse> historial(Long usuarioId) {
+        return compras.findByUsuarioIdOrderByFechaDescIdDesc(usuarioId).stream().map(this::respuesta).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CompraResponse detalle(Long usuarioId, Long compraId) {
+        return respuesta(compras.findByIdAndUsuarioId(compraId, usuarioId)
+            .orElseThrow(() -> new ApplicationException(ApplicationException.Type.NOT_FOUND, "Compra no disponible")));
+    }
+
+    private CompraResponse respuesta(Compra guardada) {
         return new CompraResponse(
             guardada.getId(),
             guardada.getFecha(),
             guardada.getEstado(),
             guardada.getTotal(),
-            true,
+            guardada.isPreciosVerificados(),
             guardada.getDetalles().stream()
                 .map(d -> new CompraResponse.Detalle(
                     d.getProductoId(),

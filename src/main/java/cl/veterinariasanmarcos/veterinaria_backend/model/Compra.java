@@ -11,6 +11,7 @@ public class Compra {
  @Column(nullable=false) private LocalDateTime fecha;
  @Column(nullable=false,length=20) private String estado;
  @Column(nullable=false,precision=19,scale=2) private BigDecimal total;
+ @Column(name="precios_verificados",nullable=false) private boolean preciosVerificados;
  @OneToMany(mappedBy="compra",cascade=CascadeType.ALL) private List<DetalleCompra> detalles=new ArrayList<>();
  public void agregar(DetalleCompra detalle){ detalle.setCompra(this); detalles.add(detalle); }
 }

@@ -13,4 +13,12 @@ public class CompraController {
  public CompraResponse registrar(Authentication auth,@Valid @RequestBody CompraRequest request){
   return compras.registrar(Long.valueOf(auth.getName()),request);
  }
+ @GetMapping("/mis-compras")
+ public java.util.List<CompraResponse> historial(Authentication auth) {
+  return compras.historial(Long.valueOf(auth.getName()));
+ }
+ @GetMapping("/{id}")
+ public CompraResponse detalle(Authentication auth, @PathVariable Long id) {
+  return compras.detalle(Long.valueOf(auth.getName()), id);
+ }
 }
