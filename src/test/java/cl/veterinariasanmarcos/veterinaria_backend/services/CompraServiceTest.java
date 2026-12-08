@@ -27,6 +27,19 @@ class CompraServiceTest {
     @Mock
     private UsuarioRepository usuarios;
 
+    @Mock
+    private ProductoRepository productos;
+
+    private Producto simularProducto(long id, String precio, int stock) {
+        Producto p = new Producto();
+        p.setId(id);
+        p.setNombre("Producto " + id);
+        p.setPrecio(new BigDecimal(precio));
+        p.setStock(stock);
+        when(productos.buscarParaCompra(id)).thenReturn(Optional.of(p));
+        return p;
+    }
+
     @InjectMocks
     private CompraService compraService;
 
@@ -47,7 +60,7 @@ class CompraServiceTest {
     private CompraRequest solicitudValida() {
         return new CompraRequest(List.of(
             new CompraRequest.Detalle(
-                "ME003",
+                "3",
                 "Metrobay 250mg",
                 2,
                 new BigDecimal("3900.00")
@@ -59,6 +72,7 @@ class CompraServiceTest {
     void debeRegistrarCompraCorrectamente() {
         simularUsuarioActivo();
         simularGuardado();
+        simularProducto(3L, "3900.00", 20);
 
         var respuesta = compraService.registrar(
             1L, solicitudValida()
@@ -75,6 +89,7 @@ class CompraServiceTest {
     void debeCalcularSubtotalCorrectamente() {
         simularUsuarioActivo();
         simularGuardado();
+        simularProducto(3L, "3900.00", 20);
 
         var respuesta = compraService.registrar(
             1L, solicitudValida()
@@ -90,14 +105,16 @@ class CompraServiceTest {
     void debeCalcularTotalDeVariosProductos() {
         simularUsuarioActivo();
         simularGuardado();
+        simularProducto(3L, "3900.00", 20);
 
+        simularProducto(4L, "2000.00", 20);
         var solicitud = new CompraRequest(List.of(
             new CompraRequest.Detalle(
-                "ME003", "Metrobay", 2,
+                "3", "Metrobay", 2,
                 new BigDecimal("3900.00")
             ),
             new CompraRequest.Detalle(
-                "AL001", "Alimento", 3,
+                "4", "Alimento", 3,
                 new BigDecimal("2000.00")
             )
         ));
@@ -113,16 +130,17 @@ class CompraServiceTest {
     }
 
     @Test
-    void debeAceptarIdentificadorAlfanumerico() {
+    void debeAceptarIdentificadorNumerico() {
         simularUsuarioActivo();
         simularGuardado();
+        simularProducto(3L, "3900.00", 20);
 
         var respuesta = compraService.registrar(
             1L, solicitudValida()
         );
 
         assertEquals(
-            "ME003",
+            "3",
             respuesta.detalles().get(0).productoId()
         );
     }
@@ -131,6 +149,7 @@ class CompraServiceTest {
     void debeRegistrarCompraComoPendiente() {
         simularUsuarioActivo();
         simularGuardado();
+        simularProducto(3L, "3900.00", 20);
 
         var respuesta = compraService.registrar(
             1L, solicitudValida()
@@ -145,11 +164,11 @@ class CompraServiceTest {
 
         var solicitud = new CompraRequest(List.of(
             new CompraRequest.Detalle(
-                "ME003", "Metrobay", 1,
+                "3", "Metrobay", 1,
                 new BigDecimal("3900.00")
             ),
             new CompraRequest.Detalle(
-                "me003", "Metrobay", 2,
+                "03", "Metrobay", 2,
                 new BigDecimal("3900.00")
             )
         ));
@@ -212,5 +231,25 @@ class CompraServiceTest {
 
         verify(compras, never())
             .save(any(Compra.class));
+    }
+    @Test
+    void debeUsarPrecioOficialYDescontarStock() {
+        simularUsuarioActivo();
+        simularGuardado();
+        Producto p = simularProducto(3L, "5000.00", 5);
+        var respuesta = compraService.registrar(1L, solicitudValida());
+        assertEquals(new BigDecimal("10000.00"), respuesta.total());
+        assertEquals(3, p.getStock());
+    }
+
+    @Test
+    void debeRechazarStockInsuficiente() {
+        simularUsuarioActivo();
+        Producto p = simularProducto(3L, "3900.00", 1);
+        var error = assertThrows(ApplicationException.class,
+            () -> compraService.registrar(1L, solicitudValida()));
+        assertEquals(ApplicationException.Type.CONFLICT, error.getType());
+        assertEquals(1, p.getStock());
+        verify(compras, never()).save(any());
     }
 }

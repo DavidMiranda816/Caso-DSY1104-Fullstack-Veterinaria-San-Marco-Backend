@@ -7,8 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.HashSet;
-import java.util.Locale;
+import java.util.TreeMap;
 import lombok.RequiredArgsConstructor;
 import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 
@@ -18,6 +17,7 @@ public class CompraService {
 
     private final CompraRepository compras;
     private final UsuarioRepository usuarios;
+    private final ProductoRepository productos;
 
     @Transactional
     public CompraResponse registrar(Long usuarioId, CompraRequest request) {
@@ -34,29 +34,34 @@ public class CompraService {
         compra.setEstado("PENDIENTE");
 
         BigDecimal total = BigDecimal.ZERO;
-        var ids = new HashSet<String>();
-
+        var items = new TreeMap<Long, CompraRequest.Detalle>();
         for (var item : request.detalles()) {
-
-            if (!ids.add(item.productoId().toUpperCase(Locale.ROOT))) {
-                throw new ApplicationException(
-                    ApplicationException.Type.INVALID_INPUT, "Producto duplicado"
-                );
+            Long id;
+            try {
+                id = Long.valueOf(item.productoId());
+                if (id <= 0) throw new NumberFormatException();
+            } catch (NumberFormatException ex) {
+                throw new ApplicationException(ApplicationException.Type.INVALID_INPUT, "Identificador de producto inválido");
             }
+            if (item.cantidad() == null || item.cantidad() < 1 || item.cantidad() > 1000 || items.putIfAbsent(id, item) != null) {
+                throw new ApplicationException(ApplicationException.Type.INVALID_INPUT, "Cantidad inválida o producto duplicado");
+            }
+        }
 
+        for (var entrada : items.entrySet()) {
+            var item = entrada.getValue();
+            Producto producto = productos.buscarParaCompra(entrada.getKey())
+                .orElseThrow(() -> new ApplicationException(ApplicationException.Type.NOT_FOUND, "Producto no disponible"));
+            if (producto.getStock() < item.cantidad()) {
+                throw new ApplicationException(ApplicationException.Type.CONFLICT, "Stock insuficiente: " + producto.getNombre());
+            }
+            producto.setStock(producto.getStock() - item.cantidad());
             DetalleCompra detalle = new DetalleCompra();
-
-            detalle.setProductoId(item.productoId());
-            detalle.setNombre(item.nombre());
+            detalle.setProductoId(producto.getId().toString());
+            detalle.setNombre(producto.getNombre());
             detalle.setCantidad(item.cantidad());
-
-            // Precio declarado por el cliente, aun no verificado.
-            detalle.setPrecioUnitario(item.precioUnitario());
-
-            detalle.setSubtotal(
-                item.precioUnitario()
-                    .multiply(BigDecimal.valueOf(item.cantidad()))
-            );
+            detalle.setPrecioUnitario(producto.getPrecio());
+            detalle.setSubtotal(producto.getPrecio().multiply(BigDecimal.valueOf(item.cantidad())));
 
             total = total.add(detalle.getSubtotal());
             compra.agregar(detalle);
@@ -71,7 +76,7 @@ public class CompraService {
             guardada.getFecha(),
             guardada.getEstado(),
             guardada.getTotal(),
-            false,
+            true,
             guardada.getDetalles().stream()
                 .map(d -> new CompraResponse.Detalle(
                     d.getProductoId(),
