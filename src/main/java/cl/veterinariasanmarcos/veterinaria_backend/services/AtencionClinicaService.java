@@ -58,7 +58,6 @@ public class AtencionClinicaService {
     private final SolicitudRepository solicitudes;
     private final UsuarioRepository usuarios;
     private final Clock clock;
-
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -199,13 +198,14 @@ public class AtencionClinicaService {
     }
 
     @Transactional
-    public MedicamentoIndicadoResponse anularMedicamento(Long id, LineaClinicaAnulacionRequest request,
-            Authentication authentication) {
+    public MedicamentoIndicadoResponse anularMedicamento(Long atencionId, Long id,
+            LineaClinicaAnulacionRequest request, Authentication authentication) {
         exigirEscritura(authentication);
         validarAnulacion(request);
         Usuario actor = actorActivo(authentication);
         MedicamentoIndicado linea = medicamentos.findById(id).orElseThrow(this::medicamentoNoEncontrado);
         AtencionClinica atencion = bloquearAtencionDe(linea.getAtencion());
+        validarAtencionSolicitada(atencionId, atencion);
         MedicamentoIndicado bloqueado = medicamentos.findByIdForUpdate(id)
                 .orElseThrow(this::medicamentoNoEncontrado);
         validarLinea(bloqueado, atencion, request.getVersion());
@@ -216,13 +216,14 @@ public class AtencionClinicaService {
     }
 
     @Transactional
-    public VacunaAdministradaResponse anularVacuna(Long id, LineaClinicaAnulacionRequest request,
-            Authentication authentication) {
+    public VacunaAdministradaResponse anularVacuna(Long atencionId, Long id,
+            LineaClinicaAnulacionRequest request, Authentication authentication) {
         exigirEscritura(authentication);
         validarAnulacion(request);
         Usuario actor = actorActivo(authentication);
         VacunaAdministrada linea = vacunas.findById(id).orElseThrow(this::vacunaNoEncontrada);
         AtencionClinica atencion = bloquearAtencionDe(linea.getAtencion());
+        validarAtencionSolicitada(atencionId, atencion);
         VacunaAdministrada bloqueada = vacunas.findByIdForUpdate(id)
                 .orElseThrow(this::vacunaNoEncontrada);
         validarLinea(bloqueada, atencion, request.getVersion());
@@ -233,13 +234,14 @@ public class AtencionClinicaService {
     }
 
     @Transactional
-    public MedicamentoIndicadoResponse corregirMedicamento(Long id,
+    public MedicamentoIndicadoResponse corregirMedicamento(Long atencionId, Long id,
             MedicamentoIndicadoCorrectionRequest request, Authentication authentication) {
         exigirEscritura(authentication);
         validarCorreccionMedicamento(request);
         Usuario actor = actorActivo(authentication);
         MedicamentoIndicado original = medicamentos.findById(id).orElseThrow(this::medicamentoNoEncontrado);
         AtencionClinica atencion = bloquearAtencionDe(original.getAtencion());
+        validarAtencionSolicitada(atencionId, atencion);
         MedicamentoIndicado bloqueado = medicamentos.findByIdForUpdate(id)
                 .orElseThrow(this::medicamentoNoEncontrado);
         validarLinea(bloqueado, atencion, request.getVersion());
@@ -254,13 +256,14 @@ public class AtencionClinicaService {
     }
 
     @Transactional
-    public VacunaAdministradaResponse corregirVacuna(Long id,
+    public VacunaAdministradaResponse corregirVacuna(Long atencionId, Long id,
             VacunaAdministradaCorrectionRequest request, Authentication authentication) {
         exigirEscritura(authentication);
         validarCorreccionVacuna(request);
         Usuario actor = actorActivo(authentication);
         VacunaAdministrada original = vacunas.findById(id).orElseThrow(this::vacunaNoEncontrada);
         AtencionClinica atencion = bloquearAtencionDe(original.getAtencion());
+        validarAtencionSolicitada(atencionId, atencion);
         VacunaAdministrada bloqueada = vacunas.findByIdForUpdate(id)
                 .orElseThrow(this::vacunaNoEncontrada);
         validarLinea(bloqueada, atencion, request.getVersion());
@@ -312,6 +315,12 @@ public class AtencionClinicaService {
             throw conflicto("La línea clínica no tiene una atención válida");
         }
         return atenciones.findByIdForUpdate(referencia.getId()).orElseThrow(this::atencionNoEncontrada);
+    }
+
+    private void validarAtencionSolicitada(Long atencionId, AtencionClinica atencion) {
+        if (atencionId != null && !Objects.equals(atencionId, atencion.getId())) {
+            throw conflicto("La línea clínica no pertenece a la atención indicada");
+        }
     }
 
     private void validarLinea(MedicamentoIndicado linea, AtencionClinica atencion, Long version) {
@@ -400,9 +409,8 @@ public class AtencionClinicaService {
     private void tocar(AtencionClinica atencion, Usuario actor) {
         atencion.setActualizadoPor(actor);
         atencion.setFechaActualizacion(ahora());
-        if (entityManager != null) {
-            entityManager.lock(atencion, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-        }
+        Objects.requireNonNull(entityManager, "EntityManager es obligatorio en operaciones clÃ­nicas");
+        entityManager.lock(atencion, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         atenciones.saveAndFlush(atencion);
     }
 

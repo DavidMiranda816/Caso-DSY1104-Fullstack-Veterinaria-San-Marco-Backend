@@ -213,6 +213,25 @@ public class SecurityConfig {
                         .hasRole("CLIENTE")
                         .requestMatchers(HttpMethod.POST, "/api/v1/solicitudes")
                         .hasRole("CLIENTE")
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/mascotas/*/historial",
+                                "/api/v1/mascotas/*/vacunas",
+                                "/api/v1/atenciones/*")
+                        .hasAnyRole("CLIENTE", "RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/mascotas/*/atenciones")
+                        .hasAnyRole("RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/atenciones/*")
+                        .hasAnyRole("RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/atenciones/*/medicamentos",
+                                "/api/v1/atenciones/*/vacunas",
+                                "/api/v1/atenciones/*/medicamentos/*/correcciones",
+                                "/api/v1/atenciones/*/vacunas/*/correcciones")
+                        .hasAnyRole("RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(HttpMethod.PATCH,
+                                "/api/v1/atenciones/*/medicamentos/*/anular",
+                                "/api/v1/atenciones/*/vacunas/*/anular")
+                        .hasAnyRole("RECEPCIONISTA", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/mascotas", "/api/v1/mascotas/*", "/api/v1/mascotas/especies")
                         .hasAnyRole("CLIENTE", "RECEPCIONISTA", "ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/mascotas")

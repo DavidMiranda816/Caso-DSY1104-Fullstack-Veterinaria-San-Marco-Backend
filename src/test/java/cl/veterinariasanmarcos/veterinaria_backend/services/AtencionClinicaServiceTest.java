@@ -3,6 +3,7 @@ package cl.veterinariasanmarcos.veterinaria_backend.services;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -20,10 +21,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import cl.veterinariasanmarcos.veterinaria_backend.dto.AtencionClinicaRequest;
@@ -32,6 +36,7 @@ import cl.veterinariasanmarcos.veterinaria_backend.dto.LineaClinicaAnulacionRequ
 import cl.veterinariasanmarcos.veterinaria_backend.dto.MedicamentoIndicadoCorrectionRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.MedicamentoIndicadoRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.VacunaAdministradaRequest;
+import cl.veterinariasanmarcos.veterinaria_backend.dto.VacunaAdministradaCorrectionRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 import cl.veterinariasanmarcos.veterinaria_backend.model.AtencionClinica;
 import cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud;
@@ -58,6 +63,7 @@ class AtencionClinicaServiceTest {
     @Mock private MascotaRepository mascotas;
     @Mock private SolicitudRepository solicitudes;
     @Mock private UsuarioRepository usuarios;
+    @Mock private EntityManager entityManager;
 
     private AtencionClinicaService service;
     private final Authentication admin = actor("ADMIN", 900L);
@@ -67,6 +73,7 @@ class AtencionClinicaServiceTest {
     void preparar() {
         service = new AtencionClinicaService(atenciones, medicamentos, vacunas, mascotas, solicitudes,
                 usuarios, CLOCK);
+        ReflectionTestUtils.setField(service, "entityManager", entityManager);
     }
 
     @Test
@@ -179,6 +186,7 @@ class AtencionClinicaServiceTest {
         when(atenciones.findByIdForUpdate(40L)).thenReturn(Optional.of(atencion));
         AtencionClinicaUpdateRequest update = update(1L);
         assertType(ApplicationException.Type.CONFLICT, () -> service.actualizar(40L, update, admin));
+        verify(entityManager, never()).lock(any(AtencionClinica.class), eq(LockModeType.PESSIMISTIC_FORCE_INCREMENT));
     }
 
     @Test
@@ -194,11 +202,12 @@ class AtencionClinicaServiceTest {
         LineaClinicaAnulacionRequest request = new LineaClinicaAnulacionRequest();
         request.setVersion(0L);
         request.setMotivoAnulacion("Indicación corregida");
-        var response = service.anularMedicamento(60L, request, admin);
+        var response = service.anularMedicamento(40L, 60L, request, admin);
 
         assertEquals(false, response.isVigente());
         assertEquals("Indicación corregida", response.getMotivoAnulacion());
         verify(atenciones).saveAndFlush(atencion);
+        verify(entityManager).lock(atencion, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
     }
 
     @Test
@@ -220,14 +229,14 @@ class AtencionClinicaServiceTest {
         request.setVersion(0L);
         request.setMotivoAnulacion("Dosis incorrecta");
         request.setReemplazo(medicamentoRequest());
-        var response = service.corregirMedicamento(60L, request, admin);
+        var response = service.corregirMedicamento(40L, 60L, request, admin);
         assertEquals(61L, response.getId());
         assertEquals(60L, response.getReferenciaOriginalId());
 
         original.setVigente(true);
         original.setVersion(0L);
         when(medicamentos.existsByReferenciaOriginalId(60L)).thenReturn(true);
-        assertType(ApplicationException.Type.CONFLICT, () -> service.corregirMedicamento(60L, request, admin));
+        assertType(ApplicationException.Type.CONFLICT, () -> service.corregirMedicamento(40L, 60L, request, admin));
     }
 
     @Test
@@ -279,7 +288,7 @@ class AtencionClinicaServiceTest {
         request.setReemplazo(medicamentoRequest());
 
         assertType(ApplicationException.Type.CONFLICT,
-                () -> service.corregirMedicamento(60L, request, admin));
+                () -> service.corregirMedicamento(40L, 60L, request, admin));
     }
 
     @Test
@@ -295,9 +304,51 @@ class AtencionClinicaServiceTest {
         request.setVersion(0L);
         request.setMotivoAnulacion("Anulación válida");
 
-        var response = service.anularMedicamento(60L, request, admin);
+        var response = service.anularMedicamento(40L, 60L, request, admin);
 
         assertEquals(false, response.isVigente());
+    }
+
+    @Test
+    void corrigeVacunaConservaOriginalYFuerzaIncremento() {
+        stubAdmin();
+        AtencionClinica atencion = atencion(40L, mascota(10L, 101L, false));
+        VacunaAdministrada original = vacuna(70L, atencion, 0L, true);
+        when(vacunas.findById(70L)).thenReturn(Optional.of(original));
+        when(atenciones.findByIdForUpdate(40L)).thenReturn(Optional.of(atencion));
+        when(vacunas.findByIdForUpdate(70L)).thenReturn(Optional.of(original));
+        when(vacunas.existsByReferenciaOriginalId(70L)).thenReturn(false);
+        when(vacunas.saveAndFlush(any(VacunaAdministrada.class))).thenAnswer(invocation -> {
+            VacunaAdministrada guardada = invocation.getArgument(0);
+            if (guardada.getId() == null) {
+                guardada.setId(71L);
+            }
+            return guardada;
+        });
+
+        VacunaAdministradaCorrectionRequest request = new VacunaAdministradaCorrectionRequest();
+        request.setVersion(0L);
+        request.setMotivoAnulacion("Lote corregido");
+        request.setReemplazo(vacunaRequest());
+
+        var response = service.corregirVacuna(40L, 70L, request, admin);
+
+        assertEquals(71L, response.getId());
+        assertEquals(70L, response.getReferenciaOriginalId());
+        assertEquals("Vacuna histÃ³rica", original.getNombreHistorico());
+        assertEquals(false, original.isVigente());
+        verify(entityManager).lock(atencion, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+    }
+
+    private VacunaAdministrada vacuna(Long id, AtencionClinica atencion, Long version, boolean vigente) {
+        VacunaAdministrada vacuna = new VacunaAdministrada();
+        vacuna.setId(id);
+        vacuna.setAtencion(atencion);
+        vacuna.setNombreHistorico("Vacuna histÃ³rica");
+        vacuna.setFechaAdministracion(LocalDate.of(2026, 12, 7));
+        vacuna.setVersion(version);
+        vacuna.setVigente(vigente);
+        return vacuna;
     }
 
     private AtencionClinicaRequest request() {
