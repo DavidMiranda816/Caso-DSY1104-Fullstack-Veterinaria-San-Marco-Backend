@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -79,7 +80,7 @@ class AdminAuthorizationHttpTest {
                         .activo(true)
                         .build());
 
-        mockMvc.perform(get("/api/usuarios/2")
+        mockMvc.perform(get("/api/v1/usuarios/2")
                         .header("Authorization", "Bearer " + token("7", "CLIENTE", 60)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.correo").value("cliente@example.com"))
@@ -94,9 +95,33 @@ class AdminAuthorizationHttpTest {
                 .thenThrow(new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Usuario no encontrado"));
 
-        mockMvc.perform(get("/api/usuarios/404")
+        mockMvc.perform(get("/api/v1/usuarios/404")
                         .header("Authorization", "Bearer " + token("7", "ADMIN", 60)))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void activeAdminCanDeleteUser() throws Exception {
+        when(usuarioRepository.findById(7L))
+                .thenReturn(Optional.of(usuario(7L, "ADMIN", true)));
+
+        mockMvc.perform(delete("/api/v1/usuarios/2")
+                        .header("Authorization", "Bearer " + token("7", "ADMIN", 60)))
+                .andExpect(status().isNoContent());
+
+        org.mockito.Mockito.verify(usuarioService).eliminar(2L);
+    }
+
+    @Test
+    void nonAdminCannotDeleteUser() throws Exception {
+        when(usuarioRepository.findById(8L))
+                .thenReturn(Optional.of(usuario(8L, "RECEPCIONISTA", true)));
+
+        mockMvc.perform(delete("/api/v1/usuarios/2")
+                        .header("Authorization", "Bearer " + token("8", "RECEPCIONISTA", 60)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(usuarioService);
     }
 
     @Test
@@ -112,7 +137,7 @@ class AdminAuthorizationHttpTest {
                         .activo(true)
                         .build());
 
-        mockMvc.perform(post("/api/auth/admin/registro")
+        mockMvc.perform(post("/api/v1/auth/admin/registro")
                         .header("Authorization", "Bearer " + token("7", "CLIENTE", 60))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -132,7 +157,7 @@ class AdminAuthorizationHttpTest {
         when(authService.registrarUsuarioKaiju(any(UsuarioAltaRequest.class)))
                 .thenReturn(UsuarioResponse.builder().id(12L).rol("VENDEDOR").build());
 
-        mockMvc.perform(post("/api/usuarios")
+        mockMvc.perform(post("/api/v1/usuarios")
                         .header("Authorization", "Bearer " + token("7", "ADMIN", 60))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(altaKaiju("VENDEDOR")))
@@ -150,7 +175,7 @@ class AdminAuthorizationHttpTest {
         when(usuarioRepository.findById(8L))
                 .thenReturn(Optional.of(usuario(8L, "ENCARGADO", true)));
 
-        mockMvc.perform(post("/api/usuarios")
+        mockMvc.perform(post("/api/v1/usuarios")
                         .header("Authorization", "Bearer " + token("8", "ENCARGADO", 60))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(altaKaiju("VENDEDOR")))
@@ -164,7 +189,7 @@ class AdminAuthorizationHttpTest {
         when(usuarioRepository.findById(7L))
                 .thenReturn(Optional.of(usuario(7L, "ADMIN", true)));
 
-        mockMvc.perform(post("/api/usuarios")
+        mockMvc.perform(post("/api/v1/usuarios")
                         .header("Authorization", "Bearer " + token("7", "ADMIN", 60))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(altaKaiju("CLIENTE")))
@@ -197,7 +222,7 @@ class AdminAuthorizationHttpTest {
                         .activo(true)
                         .build());
 
-        mockMvc.perform(get("/api/auth/me")
+        mockMvc.perform(get("/api/v1/auth/me")
                         .header("Authorization", "Bearer " + token("11", "CLIENTE", 60)))
                 .andExpect(status().isOk());
     }
@@ -207,7 +232,7 @@ class AdminAuthorizationHttpTest {
         when(usuarioRepository.findById(8L))
                 .thenReturn(Optional.of(usuario(8L, "RECEPCIONISTA", true)));
 
-        mockMvc.perform(get("/api/usuarios")
+        mockMvc.perform(get("/api/v1/usuarios")
                         .header("Authorization", "Bearer " + token("8", "ADMIN", 60)))
                 .andExpect(status().isForbidden());
 
@@ -227,7 +252,7 @@ class AdminAuthorizationHttpTest {
                         .activo(true)
                         .build());
 
-        mockMvc.perform(put("/api/usuarios/2")
+        mockMvc.perform(put("/api/v1/usuarios/2")
                         .header("Authorization", "Bearer " + token("7", "ADMIN", 60))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -250,7 +275,7 @@ class AdminAuthorizationHttpTest {
         when(usuarioRepository.findById(7L))
                 .thenReturn(Optional.of(usuario(7L, "ADMIN", true)));
 
-        mockMvc.perform(put("/api/usuarios/2")
+        mockMvc.perform(put("/api/v1/usuarios/2")
                         .header("Authorization", "Bearer " + token("7", "ADMIN", 60))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -270,14 +295,14 @@ class AdminAuthorizationHttpTest {
         when(usuarioRepository.findById(9L))
                 .thenReturn(Optional.of(usuario(9L, "ADMIN", false)));
 
-        mockMvc.perform(get("/api/auth/me")
+        mockMvc.perform(get("/api/v1/auth/me")
                         .header("Authorization", "Bearer " + token("9", "ADMIN", 60)))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     void expiredTokenReceivesUnauthorized() throws Exception {
-        mockMvc.perform(get("/api/auth/me")
+        mockMvc.perform(get("/api/v1/auth/me")
                         .header("Authorization", "Bearer " + token("10", "ADMIN", -60)))
                 .andExpect(status().isUnauthorized());
     }

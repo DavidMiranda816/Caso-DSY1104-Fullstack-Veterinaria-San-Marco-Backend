@@ -7,7 +7,7 @@ import static org.mockito.Mockito.*;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -21,13 +21,14 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import cl.veterinariasanmarcos.veterinaria_backend.dto.SolicitudEstadoRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.SolicitudRequest;
+import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 import cl.veterinariasanmarcos.veterinaria_backend.mapper.SolicitudMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Solicitud;
@@ -42,7 +43,9 @@ import cl.veterinariasanmarcos.veterinaria_backend.repository.ServicioRepository
 
 @ExtendWith(MockitoExtension.class)
 class SolicitudServiceTest {
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-26T13:00:00Z"), ZoneId.of("America/Santiago"));
+    private static final Clock CLOCK = Clock.fixed(
+            Instant.parse("2026-11-26T13:00:00Z"),
+            ZoneOffset.UTC);
     @Mock private SolicitudRepository solicitudes;
     @Mock private UsuarioRepository usuarios;
     @Mock private MascotaRepository mascotas;
@@ -68,7 +71,7 @@ class SolicitudServiceTest {
             solicitud.setId(15L);
             return solicitud;
         });
-        var response = service.crear(creacion(), actor("CLIENTE"));
+        var response = service.crear(creacion(), 101L);
         assertEquals(101L, response.getClienteId());
         assertEquals("Cuenta 101", response.getClienteNombre());
         assertEquals("cuenta-101@ejemplo.cl", response.getClienteCorreo());
@@ -108,11 +111,11 @@ class SolicitudServiceTest {
     }
 
     @Test
-    void fechaDebeSerEstrictamenteFuturaEnSantiago() {
+    void fechaDebeSerEstrictamenteFuturaSegunElRelojConfigurado() {
         for (LocalDateTime fecha : new LocalDateTime[] {null, LocalDateTime.now(CLOCK), LocalDateTime.now(CLOCK).minusMinutes(1)}) {
             var request = creacion();
             request.setFechaHora(fecha);
-            assertStatus(HttpStatus.BAD_REQUEST, () -> service.crear(request, actor("CLIENTE")));
+            assertType(ApplicationException.Type.INVALID_INPUT, () -> service.crear(request, 101L));
         }
         verifyNoInteractions(solicitudes, usuarios);
     }
@@ -120,7 +123,7 @@ class SolicitudServiceTest {
     @Test
     void listadoClienteFiltraEnRepositorio() {
         when(solicitudes.findByClienteIdOrderByFechaHoraAscIdAsc(101L)).thenReturn(List.of(solicitud(EstadoSolicitud.PENDIENTE)));
-        assertEquals(1, service.listar(actor("CLIENTE")).size());
+        assertEquals(1, service.listarPorCliente(101L).size());
         verify(solicitudes).findByClienteIdOrderByFechaHoraAscIdAsc(101L);
         verify(solicitudes, never()).findAllByOrderByFechaHoraAscIdAsc();
     }
@@ -128,21 +131,21 @@ class SolicitudServiceTest {
     @Test
     void personalListaTodasLasCitas() {
         when(solicitudes.findAllByOrderByFechaHoraAscIdAsc()).thenReturn(List.of());
-        assertTrue(service.listar(actor("RECEPCIONISTA")).isEmpty());
-        assertTrue(service.listar(actor("ADMIN")).isEmpty());
+        assertTrue(service.listarTodas().isEmpty());
     }
 
     @Test
     void solicitudAjenaOInexistenteDevuelve404SinConsultaGlobal() {
         when(solicitudes.findByIdAndClienteId(15L, 101L)).thenReturn(Optional.empty());
-        assertStatus(HttpStatus.NOT_FOUND, () -> service.obtenerPorId(15L, actor("CLIENTE")));
+        assertType(ApplicationException.Type.NOT_FOUND,
+                () -> service.obtenerPorIdDeCliente(15L, 101L));
         verify(solicitudes, never()).findById(any());
     }
 
     @Test
     void clientePuedeConsultarSuSolicitud() {
         when(solicitudes.findByIdAndClienteId(15L, 101L)).thenReturn(Optional.of(solicitud(EstadoSolicitud.PENDIENTE)));
-        assertEquals(15L, service.obtenerPorId(15L, actor("CLIENTE")).getId());
+        assertEquals(15L, service.obtenerPorIdDeCliente(15L, 101L).getId());
     }
 
     static Stream<Arguments> transiciones() {
@@ -175,7 +178,8 @@ class SolicitudServiceTest {
                 assertEquals(request.getFechaHora(), solicitud.getFechaHora());
             }
         } else {
-            assertStatus(HttpStatus.CONFLICT, () -> service.cambiarEstado(15L, request, actor("RECEPCIONISTA")));
+            assertType(ApplicationException.Type.CONFLICT,
+                    () -> service.cambiarEstado(15L, request));
             assertEquals(origen, solicitud.getEstado());
             verify(solicitudes, never()).saveAndFlush(any());
         }
@@ -185,12 +189,15 @@ class SolicitudServiceTest {
     void reprogramarExigeFechaFuturaYOtrosEstadosNoAceptanFecha() {
         var request = cambio(EstadoSolicitud.REPROGRAMADA);
         request.setFechaHora(null);
-        assertStatus(HttpStatus.BAD_REQUEST, () -> service.cambiarEstado(15L, request, actor("ADMIN")));
+        assertType(ApplicationException.Type.INVALID_INPUT,
+                () -> service.cambiarEstado(15L, request));
         request.setFechaHora(LocalDateTime.now(CLOCK).minusDays(1));
-        assertStatus(HttpStatus.BAD_REQUEST, () -> service.cambiarEstado(15L, request, actor("ADMIN")));
+        assertType(ApplicationException.Type.INVALID_INPUT,
+                () -> service.cambiarEstado(15L, request));
         request.setEstado(EstadoSolicitud.CONFIRMADA);
         request.setFechaHora(LocalDateTime.now(CLOCK).plusDays(1));
-        assertStatus(HttpStatus.BAD_REQUEST, () -> service.cambiarEstado(15L, request, actor("ADMIN")));
+        assertType(ApplicationException.Type.INVALID_INPUT,
+                () -> service.cambiarEstado(15L, request));
         verifyNoInteractions(solicitudes);
     }
 
@@ -246,16 +253,17 @@ class SolicitudServiceTest {
     @Test
     void inexistenteDevuelve404EnOperacionesDelPersonal() {
         when(solicitudes.findById(15L)).thenReturn(Optional.empty());
-        assertStatus(HttpStatus.NOT_FOUND, () -> service.obtenerPorId(15L, actor("ADMIN")));
-        assertStatus(HttpStatus.NOT_FOUND, () -> service.cambiarEstado(15L, cambio(EstadoSolicitud.CONFIRMADA), actor("ADMIN")));
-        assertStatus(HttpStatus.NOT_FOUND, () -> service.eliminar(15L, actor("ADMIN")));
+        assertType(ApplicationException.Type.NOT_FOUND, () -> service.obtenerPorId(15L));
+        assertType(ApplicationException.Type.NOT_FOUND,
+                () -> service.cambiarEstado(15L, cambio(EstadoSolicitud.CONFIRMADA)));
+        assertType(ApplicationException.Type.NOT_FOUND, () -> service.eliminar(15L));
     }
 
     @Test
     void eliminarCancelaLogicamenteYHaceFlushParaControlarVersion() {
         Solicitud solicitud = solicitud(EstadoSolicitud.PENDIENTE);
         when(solicitudes.findById(15L)).thenReturn(Optional.of(solicitud));
-        service.eliminar(15L, actor("ADMIN"));
+        service.eliminar(15L);
         var orden = inOrder(solicitudes);
         assertEquals(EstadoSolicitud.CANCELADA, solicitud.getEstado());
         orden.verify(solicitudes).saveAndFlush(solicitud);
@@ -289,7 +297,7 @@ class SolicitudServiceTest {
         when(solicitudes.findById(15L)).thenReturn(Optional.of(solicitud));
         when(solicitudes.saveAndFlush(solicitud)).thenThrow(new ObjectOptimisticLockingFailureException(Solicitud.class, 15L));
         assertThrows(ObjectOptimisticLockingFailureException.class,
-                () -> service.cambiarEstado(15L, cambio(EstadoSolicitud.COMPLETADA), actor("ADMIN")));
+                () -> service.cambiarEstado(15L, cambio(EstadoSolicitud.COMPLETADA)));
         verify(solicitudes, times(1)).saveAndFlush(solicitud);
     }
 
@@ -297,20 +305,46 @@ class SolicitudServiceTest {
     void vistaAntiguaSeValidaContraEstadoActualPeroNoDetectaTodaDesactualizacion() {
         Solicitud solicitud = solicitud(EstadoSolicitud.REPROGRAMADA);
         when(solicitudes.findById(15L)).thenReturn(Optional.of(solicitud));
-        assertStatus(HttpStatus.CONFLICT, () -> service.cambiarEstado(15L, cambio(EstadoSolicitud.COMPLETADA), actor("ADMIN")));
+        assertType(ApplicationException.Type.CONFLICT,
+                () -> service.cambiarEstado(15L, cambio(EstadoSolicitud.COMPLETADA)));
         // Si otra operación ya la confirmó nuevamente, el DTO sin versión no identifica la vista antigua.
         solicitud.setEstado(EstadoSolicitud.CONFIRMADA);
         when(solicitudes.saveAndFlush(solicitud)).thenReturn(solicitud);
         assertEquals(EstadoSolicitud.COMPLETADA,
-                service.cambiarEstado(15L, cambio(EstadoSolicitud.COMPLETADA), actor("ADMIN")).getEstado());
-    }
-
-    private void assertStatus(HttpStatus status, org.junit.jupiter.api.function.Executable action) {
-        assertEquals(status, assertThrows(ResponseStatusException.class, action).getStatusCode());
+                service.cambiarEstado(15L, cambio(EstadoSolicitud.COMPLETADA)).getEstado());
     }
 
     private Authentication actor(String rol) {
-        return new TestingAuthenticationToken("101", null, "ROLE_" + rol);
+        Authentication authentication = mock(Authentication.class);
+        lenient().when(authentication.isAuthenticated()).thenReturn(true);
+        lenient().when(authentication.getName()).thenReturn("101");
+        lenient().doReturn(List.<GrantedAuthority>of(new SimpleGrantedAuthority("ROLE_" + rol)))
+                .when(authentication).getAuthorities();
+        return authentication;
+    }
+
+    private void assertStatus(HttpStatus expected,
+            org.junit.jupiter.api.function.Executable action) {
+        RuntimeException exception = assertThrows(RuntimeException.class, action);
+        HttpStatus actual;
+        if (exception instanceof ApplicationException applicationException) {
+            actual = switch (applicationException.getType()) {
+                case INVALID_INPUT -> HttpStatus.BAD_REQUEST;
+                case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
+                case NOT_FOUND -> HttpStatus.NOT_FOUND;
+                case CONFLICT -> HttpStatus.CONFLICT;
+            };
+        } else {
+            actual = HttpStatus.valueOf(
+                    ((org.springframework.web.server.ResponseStatusException) exception).getStatusCode().value());
+        }
+        assertEquals(expected, actual);
+    }
+
+    private void assertType(
+            ApplicationException.Type type,
+            org.junit.jupiter.api.function.Executable action) {
+        assertEquals(type, assertThrows(ApplicationException.class, action).getType());
     }
 
     private Usuario cliente() {

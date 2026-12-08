@@ -4,11 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Locale;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import cl.veterinariasanmarcos.veterinaria_backend.dto.LoginRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.LoginResponse;
@@ -16,6 +14,7 @@ import cl.veterinariasanmarcos.veterinaria_backend.dto.AdministradorRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioAltaRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioResponse;
+import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 import cl.veterinariasanmarcos.veterinaria_backend.mapper.UsuarioMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Usuario;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
@@ -76,15 +75,15 @@ public class AuthService {
         String correo = normalizarCorreo(usuario.getCorreo());
 
         if (usuarioRepository.existsByCorreoIgnoreCase(correo)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
+            throw new ApplicationException(
+                    ApplicationException.Type.CONFLICT,
                     "El correo ya está registrado");
         }
 
         if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
 
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
+            throw new ApplicationException(
+                    ApplicationException.Type.INVALID_INPUT,
                     "La contraseña no puede superar 72 bytes");
         }
 
@@ -153,15 +152,15 @@ public class AuthService {
         return correo.trim().toLowerCase(Locale.ROOT);
     }
 
-    private ResponseStatusException sesionInvalida() {
-        return new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
+    private ApplicationException sesionInvalida() {
+        return new ApplicationException(
+                ApplicationException.Type.UNAUTHENTICATED,
                 "La sesión no es válida");
     }
 
-    private ResponseStatusException credencialesIncorrectas() {
-        return new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
+    private ApplicationException credencialesIncorrectas() {
+        return new ApplicationException(
+                ApplicationException.Type.UNAUTHENTICATED,
                 "Correo o contraseña incorrectos");
     }
 }

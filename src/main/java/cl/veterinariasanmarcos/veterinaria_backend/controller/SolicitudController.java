@@ -34,7 +34,7 @@ import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/v1/solicitudes")
-@Tag(name = "Solicitudes de citas", description = "Citas veterinarias en America/Santiago.")
+@Tag(name = "Solicitudes de citas", description = "Citas veterinarias con hora local del servidor.")
 @SecurityRequirement(name = "bearerAuth")
 @ApiResponses({
         @ApiResponse(responseCode = "401", description = "Autenticación ausente o inválida", content = @Content),
@@ -66,7 +66,8 @@ public class SolicitudController {
     })
     public ResponseEntity<SolicitudResponse> crear(@Valid @RequestBody SolicitudRequest request,
             Authentication authentication) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(solicitudService.crear(request, authentication));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(solicitudService.crear(request, idUsuario(authentication)));
     }
 
     @GetMapping
@@ -74,7 +75,10 @@ public class SolicitudController {
     @ApiResponse(responseCode = "200", description = "Listado de citas, posiblemente vacío",
             content = @Content(array = @ArraySchema(schema = @Schema(implementation = SolicitudResponse.class))))
     public List<SolicitudResponse> listar(Authentication authentication) {
-        return solicitudService.listar(authentication);
+        if (esCliente(authentication)) {
+            return solicitudService.listarPorCliente(idUsuario(authentication));
+        }
+        return solicitudService.listarTodas();
     }
 
     @GetMapping("/{id}")
@@ -86,7 +90,10 @@ public class SolicitudController {
                     content = @Content(examples = @ExampleObject(value = "{\"mensaje\":\"Solicitud no encontrada\"}")))
     })
     public SolicitudResponse obtenerPorId(@PathVariable Long id, Authentication authentication) {
-        return solicitudService.obtenerPorId(id, authentication);
+        if (esCliente(authentication)) {
+            return solicitudService.obtenerPorIdDeCliente(id, idUsuario(authentication));
+        }
+        return solicitudService.obtenerPorId(id);
     }
 
     @PatchMapping("/{id}/estado")
@@ -107,9 +114,10 @@ public class SolicitudController {
             @ApiResponse(responseCode = "409", description = "Transición incompatible o conflicto concurrente",
                     content = @Content(examples = @ExampleObject(value = "{\"mensaje\":\"La solicitud solo puede completarse cuando está CONFIRMADA\"}")))
     })
-    public SolicitudResponse cambiarEstado(@PathVariable Long id, @Valid @RequestBody SolicitudEstadoRequest request,
-            Authentication authentication) {
-        return solicitudService.cambiarEstado(id, request, authentication);
+    public SolicitudResponse cambiarEstado(
+            @PathVariable Long id,
+            @Valid @RequestBody SolicitudEstadoRequest request) {
+        return solicitudService.cambiarEstado(id, request);
     }
 
     @DeleteMapping("/{id}")
@@ -120,9 +128,18 @@ public class SolicitudController {
             @ApiResponse(responseCode = "409", description = "La solicitud está completada o cambió durante la operación",
                     content = @Content(examples = @ExampleObject(value = "{\"mensaje\":\"No se puede cancelar una solicitud en estado COMPLETADA\"}")))
     })
-    public ResponseEntity<Void> eliminar(@PathVariable Long id, Authentication authentication) {
-        solicitudService.eliminar(id, authentication);
+    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
+        solicitudService.eliminar(id);
         return ResponseEntity.noContent().build();
+    }
+
+    private Long idUsuario(Authentication authentication) {
+        return Long.valueOf(authentication.getName());
+    }
+
+    private boolean esCliente(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_CLIENTE"));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

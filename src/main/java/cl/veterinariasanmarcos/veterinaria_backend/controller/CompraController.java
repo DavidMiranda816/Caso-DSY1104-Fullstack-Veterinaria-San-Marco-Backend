@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-@RestController @RequestMapping("/api/compras") @RequiredArgsConstructor
+@RestController @RequestMapping("/api/v1/compras") @RequiredArgsConstructor
 public class CompraController {
  private final CompraService compras;
  @PostMapping @ResponseStatus(HttpStatus.CREATED)

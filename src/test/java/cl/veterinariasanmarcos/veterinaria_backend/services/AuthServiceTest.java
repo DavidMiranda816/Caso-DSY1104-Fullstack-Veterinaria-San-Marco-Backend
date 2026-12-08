@@ -18,12 +18,11 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import cl.veterinariasanmarcos.veterinaria_backend.dto.AdministradorRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioAltaRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioRequest;
+import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 import cl.veterinariasanmarcos.veterinaria_backend.mapper.UsuarioMapper;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Usuario;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
@@ -131,30 +130,30 @@ class AuthServiceTest {
                 .build();
         when(usuarioRepository.findById(23L)).thenReturn(Optional.of(usuario));
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
+        ApplicationException exception = assertThrows(
+                ApplicationException.class,
                 () -> authService.obtenerUsuarioActual("23"));
 
-        assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatusCode());
+        assertEquals(ApplicationException.Type.UNAUTHENTICATED, exception.getType());
     }
 
     @Test
     void obtenerUsuarioActualRechazaCuentaInexistente() {
         when(usuarioRepository.findById(404L)).thenReturn(Optional.empty());
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
+        ApplicationException exception = assertThrows(
+                ApplicationException.class,
                 () -> authService.obtenerUsuarioActual("404"));
 
-        assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatusCode());
+        assertEquals(ApplicationException.Type.UNAUTHENTICATED, exception.getType());
     }
 
     @Test
     void obtenerUsuarioActualRechazaUnSubjectNoNumerico() {
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
+        ApplicationException exception = assertThrows(
+                ApplicationException.class,
                 () -> authService.obtenerUsuarioActual("invalido"));
 
-        assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatusCode());
+        assertEquals(ApplicationException.Type.UNAUTHENTICATED, exception.getType());
     }
 }

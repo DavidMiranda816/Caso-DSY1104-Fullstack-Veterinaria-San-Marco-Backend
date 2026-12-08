@@ -21,7 +21,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
-import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -46,7 +45,7 @@ import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
 
 /**
  * No ejecutar hasta autorizar una instancia MySQL local dedicada en el puerto 3307,
- * con el esquema V1-V12 preparado y una cuenta limitada a solicitudes_api_test.
+ * con el esquema V1-V13 preparado y una cuenta limitada a solicitudes_api_test.
  * No toma DB_URL/DB_USERNAME/DB_PASSWORD ni importa application.properties.
  * Flyway permanece desactivado y Hibernate solo valida el esquema.
  */
@@ -148,14 +147,14 @@ class SolicitudPersistenciaIntegrationTest {
             LocalDateTime creacion = guardada.getFechaCreacion();
             var cambio = new SolicitudEstadoRequest();
             cambio.setEstado(EstadoSolicitud.CONFIRMADA);
-            service.cambiarEstado(id, cambio, actor("ADMIN"));
+            service.cambiarEstado(id, cambio);
             em.clear();
             guardada = em.find(Solicitud.class, id);
             assertEquals(EstadoSolicitud.CONFIRMADA, guardada.getEstado());
             assertEquals(1L, guardada.getVersion());
             assertEquals(creacion, guardada.getFechaCreacion());
             assertFalse(guardada.getFechaActualizacion().isBefore(creacion));
-            service.eliminar(id, actor("ADMIN"));
+            service.eliminar(id);
             em.clear();
             Solicitud cancelada = em.find(Solicitud.class, id);
             assertNotNull(cancelada);
@@ -163,13 +162,13 @@ class SolicitudPersistenciaIntegrationTest {
             assertEquals("Firulais", cancelada.getMascota());
             assertEquals("Consulta integración", cancelada.getServicioNombreHistorico());
             long versionCancelada = cancelada.getVersion();
-            service.eliminar(id, actor("ADMIN"));
+            service.eliminar(id);
             em.clear();
             Solicitud canceladaRepetida = em.find(Solicitud.class, id);
             assertEquals(EstadoSolicitud.CANCELADA, canceladaRepetida.getEstado());
             assertEquals(versionCancelada, canceladaRepetida.getVersion());
-            assertEquals(id, service.obtenerPorId(id, actor("ADMIN")).getId());
-            assertEquals(EstadoSolicitud.CANCELADA, service.obtenerPorId(id, actor("ADMIN")).getEstado());
+            assertEquals(id, service.obtenerPorId(id).getId());
+            assertEquals(EstadoSolicitud.CANCELADA, service.obtenerPorId(id).getEstado());
             Long nuevaId = crearCita();
             assertNotEquals(id, nuevaId);
             assertTrue(usuarios.existsById(cliente.getId()));
@@ -211,7 +210,7 @@ class SolicitudPersistenciaIntegrationTest {
             Solicitud desactualizada = antigua.find(Solicitud.class, id);
             var cambio = new SolicitudEstadoRequest();
             cambio.setEstado(EstadoSolicitud.CONFIRMADA);
-            service.cambiarEstado(id, cambio, actor("ADMIN"));
+            service.cambiarEstado(id, cambio);
             desactualizada.setEstado(EstadoSolicitud.CANCELADA);
             assertThrows(jakarta.persistence.OptimisticLockException.class, antigua::flush);
             antigua.getTransaction().rollback();
@@ -227,13 +226,9 @@ class SolicitudPersistenciaIntegrationTest {
         request.setServicioId(servicio.getId());
         request.setMotivo("Control anual");
         request.setFechaHora(LocalDateTime.of(2099, 11, 23, 10, 30));
-        Long id = service.crear(request, actor("CLIENTE")).getId();
+        Long id = service.crear(request, cliente.getId()).getId();
         ids.add(id);
         return id;
-    }
-
-    private TestingAuthenticationToken actor(String rol) {
-        return new TestingAuthenticationToken(cliente.getId().toString(), null, "ROLE_" + rol);
     }
 
     private void cerrar(EntityManager em) {

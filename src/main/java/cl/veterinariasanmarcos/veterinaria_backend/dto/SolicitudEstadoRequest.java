@@ -15,7 +15,7 @@ public class SolicitudEstadoRequest {
     @Schema(example = "CONFIRMADA", requiredMode = Schema.RequiredMode.REQUIRED)
     private EstadoSolicitud estado;
 
-    @Schema(description = "Nueva fecha futura en America/Santiago; no se admite para otros estados.",
+    @Schema(description = "Nueva fecha futura interpretada en la zona horaria del servidor; no se admite para otros estados.",
             example = "2099-12-10T11:45")
     private LocalDateTime fechaHora;
 }

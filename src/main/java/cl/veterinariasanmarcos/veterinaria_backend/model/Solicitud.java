@@ -1,7 +1,6 @@
 package cl.veterinariasanmarcos.veterinaria_backend.model;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 
 import org.hibernate.annotations.JdbcTypeCode;
@@ -97,6 +96,6 @@ public class Solicitud {
     }
 
     private static LocalDateTime ahora() {
-        return LocalDateTime.now(ZoneId.of("America/Santiago")).truncatedTo(ChronoUnit.MICROS);
+        return LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
     }
 }

@@ -5,13 +5,12 @@ import cl.veterinariasanmarcos.veterinaria_backend.model.*;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
-import org.springframework.http.HttpStatus;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 
 @Service
 @RequiredArgsConstructor
@@ -25,8 +24,8 @@ public class CompraService {
 
         Usuario usuario = usuarios.findById(usuarioId)
             .filter(u -> Boolean.TRUE.equals(u.getActivo()))
-            .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED, "Usuario no disponible"
+            .orElseThrow(() -> new ApplicationException(
+                ApplicationException.Type.UNAUTHENTICATED, "Usuario no disponible"
             ));
 
         Compra compra = new Compra();
@@ -40,8 +39,8 @@ public class CompraService {
         for (var item : request.detalles()) {
 
             if (!ids.add(item.productoId().toUpperCase(Locale.ROOT))) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Producto duplicado"
+                throw new ApplicationException(
+                    ApplicationException.Type.INVALID_INPUT, "Producto duplicado"
                 );
             }
 

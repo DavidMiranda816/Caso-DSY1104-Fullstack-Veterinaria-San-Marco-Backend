@@ -28,7 +28,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 @RestController
-@RequestMapping("/api/productos")
+@RequestMapping("/api/v1/productos")
 @Tag(name = "Productos", description = "Catálogo e inventario de productos.")
 public class ProductoController {
 
@@ -48,6 +48,23 @@ public class ProductoController {
     })
     public List<ProductoResponse> listar() {
         return productoService.listar();
+    }
+
+    @GetMapping("/criticos")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(
+            summary = "Listar productos con stock crítico",
+            description = "Devuelve productos con 15 unidades o menos, ordenados "
+                    + "desde el menor stock. Operación reservada a ADMIN.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Listado de productos críticos",
+                    content = @Content(array = @ArraySchema(
+                            schema = @Schema(implementation = ProductoResponse.class)))),
+            @ApiResponse(responseCode = "401", description = "Sesión inválida"),
+            @ApiResponse(responseCode = "403", description = "Permiso denegado")
+    })
+    public List<ProductoResponse> listarCriticos() {
+        return productoService.listarCriticos();
     }
 
     @GetMapping("/{id}")
