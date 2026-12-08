@@ -17,8 +17,11 @@ public class CompraController {
  public java.util.List<CompraResponse> historial(Authentication auth) {
   return compras.historial(Long.valueOf(auth.getName()));
  }
+ @GetMapping
+ public java.util.List<CompraResponse> listarAdministrativas() { return compras.listarAdministrativas(); }
  @GetMapping("/{id}")
  public CompraResponse detalle(Authentication auth, @PathVariable Long id) {
+  if (auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) return compras.detalleAdministrativo(id);
   return compras.detalle(Long.valueOf(auth.getName()), id);
  }
 }

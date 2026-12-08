@@ -10,8 +10,11 @@ public record CompraResponse(
     String estado,
     BigDecimal total,
     boolean preciosVerificados,
-    List<Detalle> detalles
+    List<Detalle> detalles,
+    String medioPago,
+    String estadoPago
 ) {
+    public CompraResponse(Long id, LocalDateTime fecha, String estado, BigDecimal total, boolean preciosVerificados, List<Detalle> detalles) { this(id, fecha, estado, total, preciosVerificados, detalles, null, null); }
     public record Detalle(
         String productoId,
         String nombre,

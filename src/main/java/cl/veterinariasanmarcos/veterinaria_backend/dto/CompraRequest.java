@@ -8,15 +8,16 @@ import java.util.List;
 public record CompraRequest(
     @NotEmpty
     @Size(max = 100)
-    List<@NotNull @Valid Detalle> detalles
+    List<@NotNull @Valid Detalle> detalles,
+    cl.veterinariasanmarcos.veterinaria_backend.model.MedioPago medioPago
 ) {
+    public CompraRequest(List<Detalle> detalles) { this(detalles, null); }
     public record Detalle(
         @NotBlank
         @Size(max = 64)
         @Pattern(regexp = "[A-Za-z0-9_-]+")
         String productoId,
 
-        @NotBlank
         @Size(max = 200)
         String nombre,
 
@@ -25,7 +26,6 @@ public record CompraRequest(
         @Max(1000)
         Integer cantidad,
 
-        @NotNull
         @DecimalMin("0.01")
         @Digits(integer = 10, fraction = 2)
         BigDecimal precioUnitario

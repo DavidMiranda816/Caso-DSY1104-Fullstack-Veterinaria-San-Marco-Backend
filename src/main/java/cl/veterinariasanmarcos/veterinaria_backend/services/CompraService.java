@@ -30,6 +30,8 @@ public class CompraService {
 
         Compra compra = new Compra();
         compra.setUsuario(usuario);
+        compra.setMedioPago(request.medioPago() == null ? MedioPago.EFECTIVO : request.medioPago());
+        compra.setEstadoPago(compra.getMedioPago() == MedioPago.TARJETA_SIMULADA ? "SIMULADO" : "PENDIENTE");
         compra.setFecha(LocalDateTime.now());
         compra.setEstado("PENDIENTE");
 
@@ -86,6 +88,15 @@ public class CompraService {
             .orElseThrow(() -> new ApplicationException(ApplicationException.Type.NOT_FOUND, "Compra no disponible")));
     }
 
+    @Transactional(readOnly = true)
+    public java.util.List<CompraResponse> listarAdministrativas() {
+        return compras.findAllByOrderByFechaDescIdDesc().stream().map(this::respuesta).toList();
+    }
+    @Transactional(readOnly = true)
+    public CompraResponse detalleAdministrativo(Long id) {
+        return respuesta(compras.findById(id).orElseThrow(() ->
+            new ApplicationException(ApplicationException.Type.NOT_FOUND, "Compra no disponible")));
+    }
     private CompraResponse respuesta(Compra guardada) {
         return new CompraResponse(
             guardada.getId(),
@@ -101,7 +112,9 @@ public class CompraService {
                     d.getPrecioUnitario(),
                     d.getSubtotal()
                 ))
-                .toList()
+                .toList(),
+            guardada.getMedioPago() == null ? null : guardada.getMedioPago().name(),
+            guardada.getEstadoPago()
         );
     }
 }
