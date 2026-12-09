@@ -181,7 +181,18 @@ class AtencionClinicaAuthorizationHttpTest {
     }
 
     private String token(String rol, Long id) {
-        Instant issuedAt = Instant.parse("2026-12-08T12:00:00Z");
+        return token(rol, id, Instant.now().minusSeconds(60));
+    }
+
+    @Test
+    void jwtVencidoSigueRechazado() throws Exception {
+        mvc.perform(get(HISTORIAL).header("Authorization",
+                token("CLIENTE", 101L, Instant.now().minusSeconds(7200))))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(service);
+    }
+
+    private String token(String rol, Long id, Instant issuedAt) {
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer("clinica-test")
                 .subject(id.toString())

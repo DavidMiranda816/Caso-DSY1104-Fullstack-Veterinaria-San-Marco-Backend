@@ -213,6 +213,8 @@ public class SecurityConfig {
                         .hasRole("CLIENTE")
                         .requestMatchers(HttpMethod.POST, "/api/v1/solicitudes")
                         .hasRole("CLIENTE")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/vacunas/avisos")
+                        .hasAnyRole("CLIENTE", "RECEPCIONISTA", "ADMIN")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/mascotas/*/historial",
                                 "/api/v1/mascotas/*/vacunas",
