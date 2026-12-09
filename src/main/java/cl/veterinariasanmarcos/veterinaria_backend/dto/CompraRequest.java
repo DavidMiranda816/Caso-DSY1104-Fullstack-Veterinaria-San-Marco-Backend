@@ -9,9 +9,11 @@ public record CompraRequest(
     @NotEmpty
     @Size(max = 100)
     List<@NotNull @Valid Detalle> detalles,
-    cl.veterinariasanmarcos.veterinaria_backend.model.MedioPago medioPago
+    cl.veterinariasanmarcos.veterinaria_backend.model.MedioPago medioPago,
+    java.util.UUID claveSolicitud
 ) {
-    public CompraRequest(List<Detalle> detalles) { this(detalles, null); }
+    public CompraRequest(List<Detalle> detalles) { this(detalles, null, null); }
+    public CompraRequest(List<Detalle> detalles, cl.veterinariasanmarcos.veterinaria_backend.model.MedioPago medioPago) { this(detalles, medioPago, null); }
     public record Detalle(
         @NotBlank
         @Size(max = 64)

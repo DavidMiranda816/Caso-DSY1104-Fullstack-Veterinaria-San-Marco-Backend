@@ -19,10 +19,10 @@ public class CompraService {
     private final UsuarioRepository usuarios;
     private final ProductoRepository productos;
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public CompraResponse registrar(Long usuarioId, CompraRequest request) {
 
-        Usuario usuario = usuarios.findById(usuarioId)
+        Usuario usuario = (request.claveSolicitud() == null ? usuarios.findById(usuarioId) : usuarios.bloquearParaCompra(usuarioId))
             .filter(u -> Boolean.TRUE.equals(u.getActivo()))
             .orElseThrow(() -> new ApplicationException(
                 ApplicationException.Type.UNAUTHENTICATED, "Usuario no disponible"
@@ -48,6 +48,24 @@ public class CompraService {
             if (item.cantidad() == null || item.cantidad() < 1 || item.cantidad() > 1000 || items.putIfAbsent(id, item) != null) {
                 throw new ApplicationException(ApplicationException.Type.INVALID_INPUT, "Cantidad inválida o producto duplicado");
             }
+        }
+
+        if (request.claveSolicitud() != null) {
+            String clave = request.claveSolicitud().toString();
+            var anterior = compras.findByUsuarioIdAndClaveSolicitud(usuarioId, clave);
+            if (anterior.isPresent()) {
+                Compra existente = anterior.get();
+                boolean coincide = existente.getMedioPago() == compra.getMedioPago()
+                    && existente.getDetalles().size() == items.size()
+                    && existente.getDetalles().stream().allMatch(detalle -> {
+                        var solicitado = items.get(Long.valueOf(detalle.getProductoId()));
+                        return solicitado != null && solicitado.cantidad().equals(detalle.getCantidad());
+                    });
+                if (!coincide) throw new ApplicationException(ApplicationException.Type.CONFLICT,
+                    "La clave de solicitud ya corresponde a otra compra");
+                return respuesta(existente);
+            }
+            compra.setClaveSolicitud(clave);
         }
 
         for (var entrada : items.entrySet()) {

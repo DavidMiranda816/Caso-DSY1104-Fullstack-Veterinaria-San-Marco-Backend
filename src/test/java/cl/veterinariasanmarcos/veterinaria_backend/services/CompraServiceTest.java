@@ -252,4 +252,26 @@ class CompraServiceTest {
         assertEquals(1, p.getStock());
         verify(compras, never()).save(any());
     }
+    @Test
+    void reintentoNoDescuentaStockOtraVez() {
+        var clave = java.util.UUID.randomUUID();
+        var solicitud = new CompraRequest(solicitudValida().detalles(), MedioPago.EFECTIVO, clave);
+        when(usuarios.bloquearParaCompra(1L)).thenReturn(Optional.of(Usuario.builder().activo(true).build()));
+        Producto p = simularProducto(3L, "3900.00", 20);
+        Compra[] guardada = new Compra[1];
+        when(compras.findByUsuarioIdAndClaveSolicitud(1L, clave.toString()))
+            .thenAnswer(inv -> Optional.ofNullable(guardada[0]));
+        when(compras.save(any(Compra.class))).thenAnswer(inv -> {
+            guardada[0] = inv.getArgument(0);
+            guardada[0].setId(99L);
+            return guardada[0];
+        });
+        assertEquals(99L, compraService.registrar(1L, solicitud).id());
+        assertEquals(99L, compraService.registrar(1L, solicitud).id());
+        assertEquals(18, p.getStock());
+        verify(compras, times(1)).save(any());
+        var distinta = new CompraRequest(solicitud.detalles(), MedioPago.TARJETA_SIMULADA, clave);
+        assertEquals(ApplicationException.Type.CONFLICT,
+            assertThrows(ApplicationException.class, () -> compraService.registrar(1L, distinta)).getType());
+    }
 }

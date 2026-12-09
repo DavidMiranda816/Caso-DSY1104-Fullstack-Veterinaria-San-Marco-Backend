@@ -14,6 +14,7 @@ public class Compra {
  @Column(name="precios_verificados",nullable=false) private boolean preciosVerificados;
  @Enumerated(EnumType.STRING) @Column(name="medio_pago",length=30) private MedioPago medioPago;
  @Column(name="estado_pago",length=20,nullable=false) private String estadoPago="PENDIENTE";
+ @Column(name="clave_solicitud",length=36) private String claveSolicitud;
  @OneToMany(mappedBy="compra",cascade=CascadeType.ALL) private List<DetalleCompra> detalles=new ArrayList<>();
  public void agregar(DetalleCompra detalle){ detalle.setCompra(this); detalles.add(detalle); }
 }
