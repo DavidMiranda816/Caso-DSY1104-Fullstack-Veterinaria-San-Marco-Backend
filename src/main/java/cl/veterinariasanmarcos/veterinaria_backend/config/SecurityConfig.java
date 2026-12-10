@@ -144,6 +144,10 @@ public class SecurityConfig {
                         .sessionCreationPolicy(
                                 SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, "/imagenes/productos/**")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/imagenes/productos/**")
+                        .permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/v1/auth/admin/**")
