@@ -6,9 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -48,12 +50,17 @@ import cl.veterinariasanmarcos.veterinaria_backend.model.AtencionClinica;
 import cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud;
 import cl.veterinariasanmarcos.veterinaria_backend.model.EspecieMascota;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Mascota;
+import cl.veterinariasanmarcos.veterinaria_backend.model.MedicamentoIndicado;
+import cl.veterinariasanmarcos.veterinaria_backend.model.Servicio;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Solicitud;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Usuario;
+import cl.veterinariasanmarcos.veterinaria_backend.model.VacunaAdministrada;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.AtencionClinicaRepository;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.CategoriaServicioRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.EspecieMascotaRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.MascotaRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.MedicamentoIndicadoRepository;
+import cl.veterinariasanmarcos.veterinaria_backend.repository.ServicioRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.SolicitudRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.VacunaAdministradaRepository;
@@ -98,6 +105,8 @@ class HistorialClinicoPersistenciaIntegrationTest {
     @Autowired private VacunaAdministradaRepository vacunas;
     @Autowired private MascotaRepository mascotas;
     @Autowired private SolicitudRepository solicitudes;
+    @Autowired private ServicioRepository servicios;
+    @Autowired private CategoriaServicioRepository categorias;
     @Autowired private UsuarioRepository usuarios;
     @Autowired private EspecieMascotaRepository especiesMascota;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -105,6 +114,7 @@ class HistorialClinicoPersistenciaIntegrationTest {
     private Usuario cliente;
     private Usuario admin;
     private Mascota mascota;
+    private Servicio servicio;
 
     @BeforeEach
     void preparar() {
@@ -117,26 +127,46 @@ class HistorialClinicoPersistenciaIntegrationTest {
         mascota.setEspecie(especie);
         mascota.setActivo(true);
         mascota = mascotas.saveAndFlush(mascota);
+        servicio = servicios.saveAndFlush(Servicio.builder()
+                .codigo("IT" + UUID.randomUUID().toString().substring(0, 8))
+                .nombre("Consulta de integración clínica")
+                .categoria(categorias.findByNombre("Consultas").orElseThrow())
+                .duracionMinutos(30)
+                .precio(new BigDecimal("15000.00"))
+                .build());
     }
 
     @AfterEach
     void limpiar() {
-        if (mascota == null || mascota.getId() == null) {
-            return;
+        if (mascota != null && mascota.getId() != null) {
+            List<AtencionClinica> atencionesMascota =
+                    atenciones.findByMascotaIdOrderByFechaAtencionDescIdDesc(mascota.getId());
+            for (AtencionClinica atencion : atencionesMascota) {
+                // Cada corrección recibe su ID después del de la línea que reemplaza.
+                medicamentos.deleteAll(medicamentos.findByAtencionIdOrderByIdAsc(atencion.getId()).stream()
+                        .sorted(Comparator.comparing(MedicamentoIndicado::getId).reversed())
+                        .toList());
+                vacunas.deleteAll(vacunas.findByAtencionIdOrderByFechaAdministracionDescIdDesc(atencion.getId()).stream()
+                        .sorted(Comparator.comparing(VacunaAdministrada::getId).reversed())
+                        .toList());
+            }
+            atenciones.deleteAll(atencionesMascota);
         }
-        List<AtencionClinica> atencionesMascota =
-                atenciones.findByMascotaIdOrderByFechaAtencionDescIdDesc(mascota.getId());
-        for (AtencionClinica atencion : atencionesMascota) {
-            medicamentos.deleteAll(medicamentos.findByAtencionIdOrderByIdAsc(atencion.getId()));
-            vacunas.deleteAll(vacunas.findByAtencionIdOrderByFechaAdministracionDescIdDesc(atencion.getId()));
+        if (cliente != null) {
+            solicitudes.deleteAll(solicitudes.findByClienteIdOrderByFechaHoraAscIdAsc(cliente.getId()));
         }
-        atenciones.deleteAll(atencionesMascota);
-        solicitudes.findAll().stream()
-                .filter(solicitud -> solicitud.getCliente() != null
-                        && solicitud.getCliente().getId().equals(cliente.getId()))
-                .forEach(solicitudes::delete);
-        mascotas.deleteById(mascota.getId());
-        usuarios.deleteAllById(List.of(cliente.getId(), admin.getId()));
+        if (mascota != null && mascota.getId() != null) {
+            mascotas.deleteById(mascota.getId());
+        }
+        if (servicio != null) {
+            servicios.deleteById(servicio.getId());
+        }
+        if (cliente != null) {
+            usuarios.deleteById(cliente.getId());
+        }
+        if (admin != null) {
+            usuarios.deleteById(admin.getId());
+        }
     }
 
     @Test
@@ -339,6 +369,13 @@ class HistorialClinicoPersistenciaIntegrationTest {
         solicitud.setMascota(mascotaRelacionada == null ? "Paciente histórico" : mascotaRelacionada.getNombre());
         solicitud.setMascotaRelacionada(mascotaRelacionada);
         solicitud.setFechaHora(LocalDateTime.now(ZONA).minusDays(1));
+        if (mascotaRelacionada != null) {
+            solicitud.setServicio(servicio);
+            solicitud.setDuracionReservadaMinutos(servicio.getDuracionMinutos());
+            solicitud.setFechaHoraFin(solicitud.getFechaHora().plusMinutes(servicio.getDuracionMinutos()));
+            solicitud.setPrecioHistorico(servicio.getPrecio());
+            solicitud.setServicioNombreHistorico(servicio.getNombre());
+        }
         solicitud.setMotivo("Solicitud de integración");
         solicitud.setEstado(estado);
         return solicitud;

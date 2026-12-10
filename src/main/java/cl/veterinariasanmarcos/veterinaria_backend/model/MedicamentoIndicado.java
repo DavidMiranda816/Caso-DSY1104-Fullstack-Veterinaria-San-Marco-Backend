@@ -2,6 +2,7 @@ package cl.veterinariasanmarcos.veterinaria_backend.model;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -20,6 +21,7 @@ import jakarta.persistence.Version;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import lombok.AccessLevel;
 
 @Entity
 @Table(name = "medicamentos_indicados", uniqueConstraints = {
@@ -73,9 +75,13 @@ public class MedicamentoIndicado {
     @Column(name = "motivo_anulacion", length = 500)
     private String motivoAnulacion;
 
+    @Setter(AccessLevel.NONE)
+    @Column(name = "referencia_original_id", updatable = false)
+    private Long referenciaOriginalId;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumns({
-            @JoinColumn(name = "referencia_original_id", referencedColumnName = "id", updatable = false),
+            @JoinColumn(name = "referencia_original_id", referencedColumnName = "id", insertable = false, updatable = false),
             @JoinColumn(name = "atencion_id", referencedColumnName = "atencion_id", insertable = false, updatable = false)
     })
     private MedicamentoIndicado referenciaOriginal;
@@ -97,6 +103,16 @@ public class MedicamentoIndicado {
     @Version
     @Column(nullable = false)
     private Long version;
+
+    public void setReferenciaOriginal(MedicamentoIndicado referenciaOriginal) {
+        Long idOriginal = referenciaOriginal == null ? null
+                : Objects.requireNonNull(referenciaOriginal.getId(), "La línea original debe estar persistida");
+        if (version != null && !Objects.equals(referenciaOriginalId, idOriginal)) {
+            throw new IllegalStateException("La referencia original de una línea persistida es inmutable");
+        }
+        this.referenciaOriginalId = idOriginal;
+        this.referenciaOriginal = referenciaOriginal;
+    }
 
     @PrePersist
     void registrarCreacion() {
