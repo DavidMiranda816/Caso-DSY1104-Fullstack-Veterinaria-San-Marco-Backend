@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioAltaRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioResponse;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioUpdateRequest;
+import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 import cl.veterinariasanmarcos.veterinaria_backend.services.AuthService;
 import cl.veterinariasanmarcos.veterinaria_backend.services.UsuarioService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -137,11 +138,18 @@ public class UsuarioController {
             @ApiResponse(responseCode = "204", description = "Cuenta eliminada y archivada"),
             @ApiResponse(responseCode = "401", description = "Sesión inválida"),
             @ApiResponse(responseCode = "403", description = "Permiso denegado"),
-            @ApiResponse(responseCode = "404", description = "Usuario no encontrado")
+            @ApiResponse(responseCode = "404", description = "Usuario no encontrado"),
+            @ApiResponse(responseCode = "409", description = "No puedes eliminar tu propia cuenta")
     })
     public ResponseEntity<Void> eliminar(
             @Parameter(description = "Identificador del usuario.", example = "42")
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            @AuthenticationPrincipal Jwt jwt) {
+        if (id.toString().equals(jwt.getSubject())) {
+            throw new ApplicationException(
+                    ApplicationException.Type.CONFLICT,
+                    "No puedes eliminar tu propia cuenta");
+        }
         usuarioService.eliminar(id);
         return ResponseEntity.noContent().build();
     }
