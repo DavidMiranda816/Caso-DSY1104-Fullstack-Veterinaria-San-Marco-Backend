@@ -113,6 +113,19 @@ class AdminAuthorizationHttpTest {
     }
 
     @Test
+    void activeAdminCannotDeleteOwnAccount() throws Exception {
+        when(usuarioRepository.findById(7L))
+                .thenReturn(Optional.of(usuario(7L, "ADMIN", true)));
+
+        mockMvc.perform(delete("/api/v1/usuarios/7")
+                        .header("Authorization", "Bearer " + token("7", "ADMIN", 60)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value("No puedes eliminar tu propia cuenta"));
+
+        verifyNoInteractions(usuarioService);
+    }
+
+    @Test
     void nonAdminCannotDeleteUser() throws Exception {
         when(usuarioRepository.findById(8L))
                 .thenReturn(Optional.of(usuario(8L, "RECEPCIONISTA", true)));

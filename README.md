@@ -2,7 +2,7 @@
 
 Backend del proyecto Veterinaria San Marcos, desarrollado con Spring Boot y MySQL. Permite registrar usuarios, iniciar sesión con JWT y administrar cuentas.
 
-La aplicación se ejecuta en una instancia EC2 con Ubuntu. El [frontend](https://github.com/DavidMiranda816/Veterinaria-San-Marcos-2) se mantiene en un repositorio separado.
+El repositorio conserva instrucciones de despliegue para EC2 con Ubuntu. Para validar EFT en el equipo local, sigue la sección [Ejecución local para EFT](#ejecución-local-para-eft). El [frontend](https://github.com/DavidMiranda816/Veterinaria-San-Marcos-2) se mantiene en un repositorio separado.
 
 ## Conexión con el frontend
 
@@ -22,46 +22,25 @@ Esta API implementa autenticación (`/api/v1/auth`), administración de usuarios
 
 ## Solicitudes de citas
 
-El módulo usa exclusivamente la tabla `solicitudes` de [V6](src/main/resources/db/migration/V6__crear_tabla_solicitudes.sql). No mezcla citas con compras o pedidos comerciales. La URL base de Axios termina en `/api`: cada servicio debe añadir `/v1` y su ruta correspondiente, sin duplicar `/api`.
+Las citas se guardan en `solicitudes`, creada en [V6](src/main/resources/db/migration/V6__crear_tabla_solicitudes.sql) y ampliada en [V12](src/main/resources/db/migration/V12__relacionar_solicitudes_con_mascotas_y_servicios.sql). Las compras conservan su contrato independiente. El cliente y el estado inicial `PENDIENTE` se determinan en el servidor. Para reservar, se envían los identificadores de una mascota propia activa y un servicio activo compatible, junto con el motivo y una fecha/hora futura.
 
 | Método | Ruta | Acceso | Éxito |
 | --- | --- | --- | --- |
-| POST | `/api/v1/solicitudes` | CLIENTE; propietario obtenido de la autenticación JWT | 201 |
-| GET | `/api/v1/solicitudes` | CLIENTE: propias; RECEPCIONISTA y ADMIN: todas | 200, arreglo |
-| GET | `/api/v1/solicitudes/{id}` | CLIENTE: propia; RECEPCIONISTA y ADMIN: cualquiera | 200 |
+| POST | `/api/v1/solicitudes` | CLIENTE | 201 |
+| GET | `/api/v1/solicitudes` y `/api/v1/solicitudes/{id}` | CLIENTE: propias; RECEPCIONISTA y ADMIN: todas | 200 |
 | PATCH | `/api/v1/solicitudes/{id}/estado` | RECEPCIONISTA y ADMIN | 200 |
-| DELETE | `/api/v1/solicitudes/{id}` | Solo ADMIN; eliminación física | 204, sin cuerpo |
-
-Todos requieren Bearer y una cuenta activa. VENDEDOR y ENCARGADO no tienen acceso. Las fichas de pacientes siguen fuera del módulo.
-
-Creación (no admite seleccionar el propietario ni el estado inicial):
+| DELETE | `/api/v1/solicitudes/{id}` | ADMIN; cancelación lógica, conserva la fila | 204 |
 
 ```json
 {
-  "mascota": "Firulais",
-  "fechaHora": "2099-11-22T10:30",
-  "motivo": "Consulta general: Control anual"
+  "mascotaId": 10,
+  "servicioId": 1,
+  "fechaHora": "2099-11-23T10:30",
+  "motivo": "Control anual"
 }
 ```
 
-`mascota` y `motivo` son obligatorios, no vacíos, con máximos de 100 y 500 caracteres. `fechaHora` es obligatoria y estrictamente futura. Se envía sin sufijo UTC ni desplazamiento y se interpreta usando la zona horaria configurada en el servidor. El servidor asigna `PENDIENTE`, el cliente autenticado y las fechas de auditoría. La creación, consulta y actualización devuelven:
-
-```json
-{
-  "id": 15,
-  "tipo": "CITA",
-  "clienteId": 101,
-  "clienteNombre": "Cuenta 101",
-  "clienteCorreo": "cuenta-101@ejemplo.cl",
-  "mascota": "Firulais",
-  "motivo": "Consulta general: Control anual",
-  "fechaHora": "2099-11-22T10:30:00",
-  "fechaCreacion": "2026-11-26T10:00:00",
-  "estado": "PENDIENTE"
-}
-```
-
-Nombre y correo corresponden al usuario actual relacionado, no a una copia histórica. El listado se ordena por fecha de cita e ID ascendentes. No expone contraseñas, la entidad de usuario, la versión ni la fecha interna de actualización.
+Consulta un horario real antes de enviar ese formato de ejemplo. Las fechas de la agenda se interpretan en `America/Santiago`. El servidor calcula el fin según la duración del servicio y conserva su nombre, precio y duración como datos históricos. El comprobante usa esos datos. Las solicitudes anteriores a V12 pueden tener origen `HISTORICA` y conservar el nombre de la mascota sin una relación nueva.
 
 | Estado actual | Destinos permitidos |
 | --- | --- |
@@ -71,23 +50,11 @@ Nombre y correo corresponden al usuario actual relacionado, no a una copia hist�
 | COMPLETADA | Ninguno |
 | CANCELADA | Ninguno |
 
-Para confirmar se envía `{"estado":"CONFIRMADA"}`. Para reprogramar:
+Para reprogramar se envía `{"estado":"REPROGRAMADA","fechaHora":"2099-12-10T11:45"}`. `fechaHora` corresponde solo a reprogramación. Cancelar conserva el comprobante y libera el horario. Repetir la cancelación sobre una cita ya cancelada conserva el estado; completar exige una cita confirmada.
 
-```json
-{"estado":"REPROGRAMADA","fechaHora":"2099-12-10T11:45"}
-```
+`GET /api/v1/servicios/{id}/disponibilidad?fecha=AAAA-MM-DD` calcula inicios en intervalos de 15 minutos según la duración y los horarios de atención. La disponibilidad puede cambiar entre la consulta y el envío. Crear o reprogramar vuelve a comprobar solapamientos bajo el bloqueo de agenda de V13. `@Version` controla escrituras concurrentes de la entidad; el cliente no envía una versión de la cita.
 
-Reprogramar exige fecha futura; proporcionar `fechaHora` para otro estado devuelve **400**. No hay PUT. Completar solo es válido desde CONFIRMADA. Repetir estado o intentar otra transición incompatible devuelve **409**, también para ADMIN. No se imponen reglas de doble reserva o disponibilidad horaria.
-
-Errores: **400** para datos inválidos; **401** sin sesión válida; **403** por rol sin permiso; **404** para solicitud inexistente o ajena a un CLIENTE; **409** para transición incompatible o conflicto de bloqueo optimista. Los errores de negocio y concurrencia mantienen el formato que lee Axios:
-
-```json
-{"mensaje":"La solicitud solo puede completarse cuando está CONFIRMADA"}
-```
-
-`@Version` usa la columna existente `version` para impedir que dos transacciones sobrescriban la misma versión. La entidad gestiona `fechaCreacion` y `fechaActualizacion` usando la zona horaria configurada en el servidor. No se reintentan automáticamente los conflictos. El frontend no envía versión: una acción de una vista antigua se valida contra el estado actual, pero no se detecta toda desactualización si la transición sigue siendo válida. No se garantiza control de versión entre la lectura del navegador y una petición posterior.
-
-Swagger documenta los cinco endpoints con el esquema `bearerAuth`, ejemplos y respuestas HTTP. Las pruebas unitarias y HTTP usan repositorios simulados, sin BD. La prueba de persistencia está **deshabilitada por defecto** y no se ha autorizado su ejecución. Su propuesta aislada requiere MySQL local en `127.0.0.1:3307`, base `solicitudes_api_test`, usuario `solicitudes_test` limitado a esa base y contraseña en `SOLICITUDES_TEST_DB_PASSWORD`. No carga la configuración normal, no utiliza `DB_URL`, mantiene `spring.flyway.enabled=false` y `ddl-auto=validate`. Requiere preparar previamente V1–V8 en esa base local con autorización; la prueba no crea el esquema. Su activación explícita es la propiedad de JVM `solicitudes.integration.enabled=true`. No debe ejecutarse contra AWS ni una base compartida.
+Las respuestas incluyen `400` para entradas inválidas, `401` para una sesión inválida o ausente, `403` para rol sin permiso, `404` para una solicitud inexistente o ajena al cliente y `409` para conflictos de agenda o de estado. Los errores de negocio incluyen un campo `mensaje`.
 
 ## Tecnologías
 
@@ -160,8 +127,8 @@ Authorization: Bearer <token>
 | `POST /api/v1/solicitudes` | CLIENTE; crea una cita para sí mismo |
 | `GET /api/v1/solicitudes`, `GET /api/v1/solicitudes/{id}` | CLIENTE: solo propias; RECEPCIONISTA y ADMIN: todas |
 | `PATCH /api/v1/solicitudes/{id}/estado` | RECEPCIONISTA y ADMIN; sujetos a las transiciones permitidas |
-| `DELETE /api/v1/solicitudes/{id}` | ADMIN |
-| Fichas de pacientes | Rutas aún no implementadas; no se conceden permisos hasta que existan sus contratos |
+| `DELETE /api/v1/solicitudes/{id}` | ADMIN; cancelación lógica |
+| Historial clínico y avisos | CLIENTE sobre sus propios registros; RECEPCIONISTA y ADMIN. Escritura clínica solo para el personal. |
 | Rutas no declaradas en la configuración de seguridad | Denegadas por defecto |
 
 El reporte administrativo `GET /api/v1/reportes` devuelve las solicitudes del backend separadas por estado, compras persistidas (cantidad, monto declarado, compras agrupadas en una lista `porEstado` con `estado` y `cantidad`, y hasta cinco productos más comprados) e inventario actual (productos, unidades, categorías, ítems críticos y valorización referencial por precio de catálogo). `desde` y `hasta` son filtros opcionales inclusivos (`yyyy-MM-dd`): las solicitudes se filtran por fecha de creación y las compras por fecha de compra. El inventario representa el estado actual y no se filtra por período. Los pedidos antiguos que solo existen en `localStorage` del frontend no se incluyen. Los montos de compras se declaran por el cliente y no están verificados, por lo que no deben interpretarse como ventas confirmadas.
@@ -171,15 +138,15 @@ El reporte administrativo `GET /api/v1/reportes` devuelve las solicitudes del ba
 | Rol | Contrato |
 | --- | --- |
 | `ADMIN` | Gestiona usuarios, asigna roles y administra productos y categorías. |
-| `RECEPCIONISTA` | Identificador backend para Recepcionista/Operador. Consulta citas y cambia sus estados según las reglas de negocio; no elimina citas, gestiona usuarios ni modifica el catálogo. Las fichas de pacientes aún no tienen endpoints backend. |
-| `CLIENTE` | Identificador canónico del dueño/cliente; no se acepta `DUENO` como alias. Crea citas y consulta únicamente sus propias solicitudes. El historial clínico aún no tiene endpoints backend. |
+| `RECEPCIONISTA` | Identificador backend para Recepcionista/Operador. Gestiona estados de citas y atenciones clínicas; carece de acceso a la administración de usuarios y a la escritura del catálogo. |
+| `CLIENTE` | Identificador canónico del dueño/cliente. Crea citas y consulta sus propias solicitudes, mascotas e historial clínico. |
 | `VENDEDOR`, `ENCARGADO` | Roles heredados de otro proyecto; se conservan en la base de datos, pero no se pueden asignar mediante la edición de usuarios ni reciben permisos sobre rutas no declaradas. |
 
 La autorización usa el estado y rol actuales de la cuenta en la base de datos, no los roles incluidos en un JWT anterior. Por eso una cuenta desactivada recibe `401` y un cambio de rol tiene efecto inmediato en las rutas protegidas. El registro público siempre crea `CLIENTE`; el endpoint administrativo crea `ADMIN`.
 
-El frontend está en un repositorio separado y aún necesita alineación: su función `estaAutenticado()` depende de `obtenerTokenAdmin()`, que solo reconoce `ADMIN`; no existe un flujo o guard para `RECEPCIONISTA`. Su DTO de edición de usuario solo envía nombre y correo, por lo que la asignación de rol habilitada aquí requiere incorporar ese campo en el frontend. Además, las vistas actuales del catálogo son públicas, pero estos GET ahora exigen Bearer; al conectar Axios, el frontend deberá proteger esas vistas o rediseñar explícitamente la excepción.
+El frontend separado incluye flujos para CLIENTE, RECEPCIONISTA y ADMIN. La consulta pública de servicios se mantiene disponible y el servidor valida permisos y propiedad en las operaciones protegidas.
 
-Swagger UI y OpenAPI permanecen públicos como excepción técnica para consultar y probar la documentación. El resto de rutas de negocio requiere autenticación según la matriz.
+Swagger UI y OpenAPI son públicos. La matriz distingue las rutas públicas de registro, inicio de sesión y consulta de catálogos de las operaciones que requieren autenticación y permisos.
 
 El registro público no requiere autenticación. Si Postman conserva un token inválido o vencido, quita la autorización de esa solicitud (**No Auth**).
 
@@ -228,7 +195,7 @@ set +a
 mvn spring-boot:run
 ```
 
-En Windows también se puede iniciar con `mvn spring-boot:run`, configurando previamente las variables de entorno. Flyway crea las tablas de usuarios, categorías y productos mediante migraciones independientes (V1–V4), y V5 agrega `RECEPCIONISTA` sin retirar los roles heredados; JPA valida su estructura al iniciar.
+En Windows también se puede iniciar con `mvn spring-boot:run`, configurando previamente las variables de entorno. Flyway aplica las migraciones V1–V14 y JPA valida la estructura al iniciar. V1–V8 cubren las tablas y cambios previos, incluidas las solicitudes, y V9–V14 agregan catálogo de servicios, agenda e historial clínico.
 
 ### Swagger y OpenAPI en vivo
 
@@ -237,3 +204,83 @@ Con el backend en ejecución, la documentación interactiva está en `http://loc
 ## Documentación y pruebas
 
 Las pruebas manuales realizadas con Postman cubrieron el registro y el inicio de sesión; los datos guardados se revisaron en MySQL Workbench. La integración con el frontend se mantiene en el repositorio separado.
+
+## Alcance EFT de la API
+
+| Función | Rutas bajo `/api/v1` | Permisos |
+| --- | --- | --- |
+| Catálogo de servicios | `GET /servicios` y `GET /servicios/{id}`; altas y cambios mediante `POST /servicios`, `PUT /servicios/{id}` y `DELETE /servicios/{id}` | Lectura pública de servicios activos; escritura ADMIN |
+| Disponibilidad | `GET /servicios/{id}/disponibilidad?fecha=AAAA-MM-DD` | CLIENTE, RECEPCIONISTA y ADMIN; `409` si requiere coordinación |
+| Mascotas | `GET /mascotas`, `GET /mascotas/{id}`, `GET /mascotas/especies`, `POST /mascotas`, `PUT /mascotas/{id}` y `PATCH /mascotas/{id}/desactivar` | CLIENTE sobre sus mascotas; personal según operación. La desactivación corresponde a CLIENTE o ADMIN |
+| Historial clínico | `GET /mascotas/{id}/historial`, `GET /mascotas/{id}/vacunas` y `GET /atenciones/{id}` | CLIENTE sobre sus mascotas; RECEPCIONISTA y ADMIN |
+| Atención clínica | `POST /mascotas/{id}/atenciones` y `PUT /atenciones/{id}` | RECEPCIONISTA y ADMIN |
+| Medicamentos y vacunas | `POST /atenciones/{id}/medicamentos` y `POST /atenciones/{id}/vacunas`; para cada línea, `PATCH …/{lineaId}/anular` y `POST …/{lineaId}/correcciones` | RECEPCIONISTA y ADMIN |
+| Avisos | `GET /vacunas/avisos` | CLIENTE sobre sus mascotas activas; RECEPCIONISTA y ADMIN para pacientes activos |
+
+La atención admite registro directo o vínculo con una cita completada de la misma mascota. Incluye diagnóstico, tratamiento y próximo control cuando corresponda. La corrección de medicamentos o vacunas conserva el original anulado y crea un reemplazo vinculado. La anulación conserva el motivo y el registro; las operaciones de corrección y anulación controlan versión. Los avisos utilizan la próxima dosis registrada y excluyen vacunas anuladas. Recepción carece de permisos de administración de usuarios.
+
+Contacto, mapa y blogs son funciones del frontend. El formulario de contacto conserva el mensaje en el almacenamiento local del navegador y no envía correos. La API clínica es independiente de las fichas de clientes y pedidos históricos descritos en el frontend.
+
+## Migraciones EFT
+
+| Versión | Cambio |
+| --- | --- |
+| [V9](src/main/resources/db/migration/V9__crear_catalogo_servicios.sql) | Crea el catálogo de 31 servicios, categorías y especies, con sus relaciones. |
+| [V10](src/main/resources/db/migration/V10__crear_catalogo_y_tabla_mascotas.sql) | Crea las mascotas, sus especies y la relación con el propietario. |
+| [V11](src/main/resources/db/migration/V11__crear_horarios_atencion_y_coordinacion_servicios.sql) | Configura horarios de atención y marca los servicios que requieren coordinación. |
+| [V12](src/main/resources/db/migration/V12__relacionar_solicitudes_con_mascotas_y_servicios.sql) | Relaciona citas con mascotas y servicios y conserva la información histórica de la reserva. |
+| [V13](src/main/resources/db/migration/V13__crear_bloqueo_agenda.sql) | Crea `agenda_bloqueo` con la fila `id=1` para coordinar transacciones de agenda. |
+| [V14](src/main/resources/db/migration/V14__crear_historial_clinico.sql) | Crea las tres tablas clínicas y protege la trazabilidad mediante claves foráneas, incluidas las referencias compuestas. |
+
+En MySQL 8.4.7 se validaron la instalación V1–V14 desde cero y, en una instancia aislada, la actualización V13 → V14. En la actualización se conservaron los checksums de V1–V13 y los datos de las 15 tablas previas mediante comparación de `mysqldump`. Las dos rutas superaron Hibernate `validate` y el arranque. Para evolucionar el esquema, reserva la siguiente versión libre tras coordinar ambas ramas y conserva los archivos ya aplicados.
+
+## Ejecución local para EFT
+
+Para una base local ya migrada, usa Java 21, Maven 3.9+ y MySQL 8.4 con el esquema `solicitudes_api_test` en `127.0.0.1:3307`. Desde la raíz del backend, en una sesión PowerShell dedicada con Java y Maven en `PATH`:
+
+```powershell
+$env:DB_URL = 'jdbc:mysql://127.0.0.1:3307/solicitudes_api_test?allowPublicKeyRetrieval=true&useSSL=false'
+$env:DB_USERNAME = 'solicitudes_test'
+$env:CORS_ALLOWED_ORIGINS = 'http://127.0.0.1:5173'
+$env:SERVER_ADDRESS = '127.0.0.1'
+$env:SERVER_PORT = '8080'
+$env:SPRING_FLYWAY_ENABLED = 'false'
+$env:SPRING_JPA_HIBERNATE_DDL_AUTO = 'validate'
+$mysqlPassword = Read-Host 'Contraseña MySQL local' -AsSecureString
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', $mysqlPassword).Password
+$jwtBytes = New-Object byte[] 32
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($jwtBytes)
+$rng.Dispose()
+$env:JWT_SECRET = [Convert]::ToBase64String($jwtBytes)
+
+try {
+    mvn -o spring-boot:run
+} finally {
+    Remove-Item Env:DB_PASSWORD, Env:JWT_SECRET
+    $mysqlPassword.Dispose()
+}
+```
+
+Para aprovisionar por primera vez una base de pruebas vacía, ejecuta Flyway V1–V14 con una cuenta de migraciones limitada a esa base y `SPRING_FLYWAY_ENABLED=true`. Cambia a la cuenta de ejecución después del aprovisionamiento. Las dependencias deben estar en la caché de Maven para el modo `-o`. Los secretos se entregan al proceso y el JWT obtenido antes de un reinicio con otra clave deja de ser válido. Swagger UI está en `http://127.0.0.1:8080/swagger-ui/index.html` y OpenAPI en `/v3/api-docs`.
+
+## Pruebas EFT
+
+Las pruebas unitarias y HTTP comprueban lógica y autorización con dependencias simuladas. Las de metadatos comprueban mapeos Hibernate sin JDBC. Las suites reales se activan individualmente por propiedad de JVM:
+
+| Suite | Propiedad |
+| --- | --- |
+| `SolicitudPersistenciaIntegrationTest` | `solicitudes.integration.enabled=true` |
+| `SolicitudConcurrenciaIntegrationTest` | `solicitudes.concurrency.integration.enabled=true` |
+| `HistorialClinicoPersistenciaIntegrationTest` | `historial.clinico.integration.enabled=true` |
+
+`LocalMySqlIntegrationSafety` fija `127.0.0.1:3307/solicitudes_api_test`, el usuario `solicitudes_test`, Hibernate `validate` y Flyway deshabilitado. Utiliza una base dedicada con V1–V14 y permisos SELECT, INSERT, UPDATE y DELETE acotados a esa base. Tras ingresar la contraseña de forma oculta y exponerla únicamente como `SOLICITUDES_TEST_DB_PASSWORD` en la sesión de pruebas, ejecuta secuencialmente:
+
+```powershell
+mvn -o '-Dtest=SolicitudPersistenciaIntegrationTest' '-Dsolicitudes.integration.enabled=true' test
+mvn -o '-Dtest=SolicitudConcurrenciaIntegrationTest' '-Dsolicitudes.concurrency.integration.enabled=true' test
+mvn -o '-Dtest=HistorialClinicoPersistenciaIntegrationTest' '-Dhistorial.clinico.integration.enabled=true' test
+Remove-Item Env:SOLICITUDES_TEST_DB_PASSWORD
+```
+
+Los informes de Surefire de la ejecución local registran 18 pruebas aprobadas, sin fallos, errores ni omisiones: 3 de persistencia de solicitudes, 4 de concurrencia y 11 de persistencia clínica. El E2E comprobó los flujos de citas y clínica con el frontend mediante navegador y API. La matriz E2E se limita a los casos ejecutados con datos sintéticos. La entrega de correo y la validación de funciones comerciales quedan fuera de ese resultado.

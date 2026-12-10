@@ -144,10 +144,6 @@ public class SecurityConfig {
                         .sessionCreationPolicy(
                                 SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/imagenes/productos/**")
-                        .permitAll()
-                        .requestMatchers(HttpMethod.HEAD, "/imagenes/productos/**")
-                        .permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/v1/auth/admin/**")
@@ -172,6 +168,15 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
+                                "/api/v1/servicios/*/disponibilidad")
+                        .hasAnyRole("CLIENTE", "RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/servicios",
+                                "/api/v1/servicios/*")
+                        .permitAll()
+                        .requestMatchers(
+                                HttpMethod.GET,
                                 "/api/v1/categorias",
                                 "/api/v1/categorias/**")
                         .authenticated()
@@ -190,6 +195,12 @@ public class SecurityConfig {
                                 "/api/v1/productos/**",
                                 "/api/v1/categorias/**")
                         .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/servicios")
+                        .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/servicios/**")
+                        .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/servicios/**")
+                        .hasRole("ADMIN")
                         .requestMatchers(
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",
@@ -205,6 +216,35 @@ public class SecurityConfig {
                         .hasRole("CLIENTE")
                         .requestMatchers(HttpMethod.POST, "/api/v1/solicitudes")
                         .hasRole("CLIENTE")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/vacunas/avisos")
+                        .hasAnyRole("CLIENTE", "RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/mascotas/*/historial",
+                                "/api/v1/mascotas/*/vacunas",
+                                "/api/v1/atenciones/*")
+                        .hasAnyRole("CLIENTE", "RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/mascotas/*/atenciones")
+                        .hasAnyRole("RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/atenciones/*")
+                        .hasAnyRole("RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/atenciones/*/medicamentos",
+                                "/api/v1/atenciones/*/vacunas",
+                                "/api/v1/atenciones/*/medicamentos/*/correcciones",
+                                "/api/v1/atenciones/*/vacunas/*/correcciones")
+                        .hasAnyRole("RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(HttpMethod.PATCH,
+                                "/api/v1/atenciones/*/medicamentos/*/anular",
+                                "/api/v1/atenciones/*/vacunas/*/anular")
+                        .hasAnyRole("RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/mascotas", "/api/v1/mascotas/*", "/api/v1/mascotas/especies")
+                        .hasAnyRole("CLIENTE", "RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/mascotas")
+                        .hasAnyRole("CLIENTE", "RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/mascotas/*")
+                        .hasAnyRole("CLIENTE", "RECEPCIONISTA", "ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/mascotas/*/desactivar")
+                        .hasAnyRole("CLIENTE", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/solicitudes", "/api/v1/solicitudes/*")
                         .hasAnyRole("CLIENTE", "RECEPCIONISTA", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/solicitudes/*/estado")

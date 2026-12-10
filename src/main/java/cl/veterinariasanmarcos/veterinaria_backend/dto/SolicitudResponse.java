@@ -23,16 +23,25 @@ public class SolicitudResponse {
     private String clienteNombre;
     @Schema(example = "cuenta-101@ejemplo.cl")
     private String clienteCorreo;
+    private Long mascotaId;
     @Schema(example = "Firulais")
     private String mascota;
+    private Long servicioId;
+    private String servicio;
+    private java.math.BigDecimal precioHistorico;
+    private Integer duracionReservadaMinutos;
     @Schema(example = "Consulta general: Control anual")
     private String motivo;
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     @Schema(example = "2099-11-22T10:30:00")
     private LocalDateTime fechaHora;
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
+    private LocalDateTime fechaHoraFin;
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     @Schema(example = "2026-11-26T10:00:00")
     private LocalDateTime fechaCreacion;
     @Schema(example = "PENDIENTE")
     private EstadoSolicitud estado;
+    @Schema(example = "NUEVA", allowableValues = {"NUEVA", "HISTORICA"})
+    private String origen;
 }

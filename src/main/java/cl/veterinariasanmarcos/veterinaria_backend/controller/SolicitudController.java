@@ -48,17 +48,21 @@ public class SolicitudController {
     }
 
     @PostMapping
-    @Operation(summary = "Crear una cita", description = "Solo CLIENTE. El propietario se obtiene del JWT y el estado inicial es PENDIENTE.",
+    @Operation(summary = "Crear una cita", description = "Solo CLIENTE. mascotaId y servicioId son obligatorios; el propietario se obtiene del JWT. El servidor calcula precio, duración, fechaHoraFin y estado PENDIENTE. Se validan compatibilidad, coordinación, horario y ocupación real de la agenda.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(schema = @Schema(implementation = SolicitudRequest.class),
                             examples = @ExampleObject(value = """
-                                    {"mascota":"Firulais","fechaHora":"2099-11-22T10:30","motivo":"Consulta general: Control anual"}
+                                    {"mascotaId":1,"servicioId":2,"fechaHora":"2099-11-22T10:30:00","motivo":"Consulta general: Control anual"}
                                     """))))
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Cita creada",
                     content = @Content(schema = @Schema(implementation = SolicitudResponse.class))),
             @ApiResponse(responseCode = "400", description = "Campos inválidos o fecha no futura",
-                    content = @Content(examples = @ExampleObject(value = "{\"mensaje\":\"Datos de entrada inválidos\"}")))
+                    content = @Content(examples = @ExampleObject(value = "{\"mensaje\":\"Datos de entrada inválidos\"}"))),
+            @ApiResponse(responseCode = "404", description = "Mascota o servicio inexistente, inactivo o no perteneciente al cliente",
+                    content = @Content),
+            @ApiResponse(responseCode = "409", description = "Incompatibilidad, coordinación requerida o horario ocupado",
+                    content = @Content(examples = @ExampleObject(value = "{\"mensaje\":\"El horario seleccionado ya no está disponible. Seleccione otro horario.\"}")))
     })
     public ResponseEntity<SolicitudResponse> crear(@Valid @RequestBody SolicitudRequest request,
             Authentication authentication) {
@@ -117,12 +121,12 @@ public class SolicitudController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Eliminar una cita", description = "Solo ADMIN. Elimina físicamente la solicitud con control de versión.")
+    @Operation(summary = "Cancelar una cita administrativamente", description = "Solo ADMIN. Cancela lógicamente la solicitud, conserva su historial y comprobante, y libera su horario. La operación es idempotente para solicitudes ya CANCELADA.")
     @ApiResponses({
-            @ApiResponse(responseCode = "204", description = "Solicitud eliminada", content = @Content),
+            @ApiResponse(responseCode = "204", description = "Solicitud cancelada o ya cancelada", content = @Content),
             @ApiResponse(responseCode = "404", description = "Solicitud inexistente", content = @Content),
-            @ApiResponse(responseCode = "409", description = "La solicitud cambió durante la eliminación",
-                    content = @Content(examples = @ExampleObject(value = "{\"mensaje\":\"La solicitud cambió durante la operación. Actualiza los datos e intenta nuevamente\"}")))
+            @ApiResponse(responseCode = "409", description = "La solicitud está completada o cambió durante la operación",
+                    content = @Content(examples = @ExampleObject(value = "{\"mensaje\":\"No se puede cancelar una solicitud en estado COMPLETADA\"}")))
     })
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
         solicitudService.eliminar(id);
