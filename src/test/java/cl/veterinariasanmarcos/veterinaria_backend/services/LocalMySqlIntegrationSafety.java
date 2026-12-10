@@ -18,6 +18,7 @@ final class LocalMySqlIntegrationSafety
                 "spring.datasource.password=${SOLICITUDES_TEST_DB_PASSWORD:}",
                 "spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver",
                 "spring.flyway.enabled=false",
+                "spring.sql.init.mode=never",
                 "spring.jpa.hibernate.ddl-auto=validate",
                 "spring.jpa.open-in-view=false");
 

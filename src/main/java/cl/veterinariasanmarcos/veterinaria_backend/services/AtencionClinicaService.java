@@ -11,7 +11,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -120,7 +122,17 @@ public class AtencionClinicaService {
                 request.getObservaciones());
         atencion.setRegistradoPor(actor);
         atencion.setActualizadoPor(actor);
-        atencion = atenciones.saveAndFlush(atencion);
+        try {
+            atencion = atenciones.saveAndFlush(atencion);
+        } catch (DataIntegrityViolationException ex) {
+            // La lectura previa puede conservar una instantánea anterior a la atención concurrente.
+            if (ex.getCause() instanceof ConstraintViolationException violation
+                    && ("uq_atenciones_clinicas_solicitud".equals(violation.getConstraintName())
+                        || "atenciones_clinicas.uq_atenciones_clinicas_solicitud".equals(violation.getConstraintName()))) {
+                throw conflicto("La solicitud ya tiene una atención clínica asociada");
+            }
+            throw ex;
+        }
 
         for (MedicamentoIndicadoRequest medicamento : lista(request.getMedicamentos())) {
             medicamentos.save(crearMedicamento(atencion, medicamento, actor));

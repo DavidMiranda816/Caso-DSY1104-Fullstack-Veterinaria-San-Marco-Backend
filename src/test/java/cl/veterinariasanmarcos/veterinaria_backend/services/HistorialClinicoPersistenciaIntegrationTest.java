@@ -27,15 +27,13 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -70,18 +68,8 @@ import cl.veterinariasanmarcos.veterinaria_backend.repository.VacunaAdministrada
  * una instancia MySQL local dedicada en 127.0.0.1:3307.
  */
 @EnabledIfSystemProperty(named = "historial.clinico.integration.enabled", matches = "true")
-@ContextConfiguration(initializers = LocalMySqlIntegrationSafety.class)
-@SpringBootTest(classes = HistorialClinicoPersistenciaIntegrationTest.Config.class,
-        webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
-            "spring.config.location=optional:classpath:/historial-clinico-integration-isolated.properties",
-            "spring.datasource.url=jdbc:mysql://127.0.0.1:3307/solicitudes_api_test?allowPublicKeyRetrieval=true&useSSL=false",
-            "spring.datasource.username=solicitudes_test",
-            "spring.datasource.password=${SOLICITUDES_TEST_DB_PASSWORD:}",
-            "spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver",
-            "spring.flyway.enabled=false",
-            "spring.jpa.hibernate.ddl-auto=validate",
-            "spring.jpa.open-in-view=false"
-        })
+@SpringJUnitConfig(classes = HistorialClinicoPersistenciaIntegrationTest.Config.class,
+        initializers = LocalMySqlIntegrationSafety.class)
 class HistorialClinicoPersistenciaIntegrationTest {
 
     private static final ZoneId ZONA = ZoneId.of("America/Santiago");
@@ -320,6 +308,7 @@ class HistorialClinicoPersistenciaIntegrationTest {
             assertTrue(listas.await(10, TimeUnit.SECONDS));
             inicio.countDown();
             assertTrue(primera.get(30, TimeUnit.SECONDS) ^ segunda.get(30, TimeUnit.SECONDS));
+            assertTrue(atenciones.findBySolicitudId(solicitud.getId()).isPresent());
         } finally {
             executor.shutdownNow();
         }

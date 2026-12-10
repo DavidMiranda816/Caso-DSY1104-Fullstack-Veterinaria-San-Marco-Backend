@@ -18,8 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -43,19 +42,8 @@ import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
  * Permanecen deshabilitadas salvo autorizacion explicita mediante propiedad.
  */
 @EnabledIfSystemProperty(named = "solicitudes.concurrency.integration.enabled", matches = "true")
-@ContextConfiguration(initializers = LocalMySqlIntegrationSafety.class)
-@SpringBootTest(classes = SolicitudPersistenciaIntegrationTest.Config.class,
-        webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = {
-            "spring.config.location=optional:classpath:/solicitudes-integration-isolated.properties",
-            "spring.datasource.url=jdbc:mysql://127.0.0.1:3307/solicitudes_api_test?allowPublicKeyRetrieval=true&useSSL=false",
-            "spring.datasource.username=solicitudes_test",
-            "spring.datasource.password=${SOLICITUDES_TEST_DB_PASSWORD:}",
-            "spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver",
-            "spring.flyway.enabled=false",
-            "spring.jpa.hibernate.ddl-auto=validate",
-            "spring.jpa.open-in-view=false"
-        })
+@SpringJUnitConfig(classes = SolicitudPersistenciaIntegrationTest.Config.class,
+        initializers = LocalMySqlIntegrationSafety.class)
 class SolicitudConcurrenciaIntegrationTest {
     @Autowired private SolicitudService service;
     @Autowired private SolicitudRepository solicitudes;
@@ -117,7 +105,7 @@ class SolicitudConcurrenciaIntegrationTest {
     }
 
     @Test
-    void cancelacionYReservaConcurrentesConservanUnaSolaOcupacionActiva() throws Exception {
+    void cancelacionYReservaConcurrentesDejanOcupacionSoloSiLaReservaProspera() throws Exception {
         Long originalId = service.crear(request(LocalDateTime.of(2099, 11, 23, 10, 30)), actor()).getId();
         ExecutorService executor = Executors.newFixedThreadPool(2);
         CountDownLatch inicio = new CountDownLatch(1);
@@ -133,7 +121,9 @@ class SolicitudConcurrenciaIntegrationTest {
             assertEquals(cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud.CANCELADA,
                     solicitudes.findById(originalId).orElseThrow().getEstado());
             assertEquals(reservaExitosa ? 2 : 1, citas.size());
-            assertEquals(1, citas.stream().filter(cita -> cita.getEstado() != cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud.CANCELADA).count());
+            assertEquals(reservaExitosa ? 1L : 0L,
+                    citas.stream().filter(cita -> cita.getEstado()
+                            != cl.veterinariasanmarcos.veterinaria_backend.model.EstadoSolicitud.CANCELADA).count());
         } finally {
             executor.shutdownNow();
             assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS));

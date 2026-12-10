@@ -16,11 +16,10 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.test.context.ContextConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -45,23 +44,13 @@ import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
 
 /**
  * No ejecutar hasta autorizar una instancia MySQL local dedicada en el puerto 3307,
- * con el esquema V1-V13 preparado y una cuenta limitada a solicitudes_api_test.
+ * con el esquema V1-V14 preparado y una cuenta limitada a solicitudes_api_test.
  * No toma DB_URL/DB_USERNAME/DB_PASSWORD ni importa application.properties.
  * Flyway permanece desactivado y Hibernate solo valida el esquema.
  */
 @EnabledIfSystemProperty(named = "solicitudes.integration.enabled", matches = "true")
-@ContextConfiguration(initializers = LocalMySqlIntegrationSafety.class)
-@SpringBootTest(classes = SolicitudPersistenciaIntegrationTest.Config.class,
-        webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
-            "spring.config.location=optional:classpath:/solicitudes-integration-isolated.properties",
-            "spring.datasource.url=jdbc:mysql://127.0.0.1:3307/solicitudes_api_test?allowPublicKeyRetrieval=true&useSSL=false",
-            "spring.datasource.username=solicitudes_test",
-            "spring.datasource.password=${SOLICITUDES_TEST_DB_PASSWORD:}",
-            "spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver",
-            "spring.flyway.enabled=false",
-            "spring.jpa.hibernate.ddl-auto=validate",
-            "spring.jpa.open-in-view=false"
-        })
+@SpringJUnitConfig(classes = SolicitudPersistenciaIntegrationTest.Config.class,
+        initializers = LocalMySqlIntegrationSafety.class)
 class SolicitudPersistenciaIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     @EnableAutoConfiguration

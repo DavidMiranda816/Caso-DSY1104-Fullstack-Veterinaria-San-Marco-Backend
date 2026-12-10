@@ -2,6 +2,7 @@ package cl.veterinariasanmarcos.veterinaria_backend.services;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
@@ -9,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -17,13 +19,17 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -130,6 +136,32 @@ class AtencionClinicaServiceTest {
         when(solicitudes.findByIdForUpdate(20L)).thenReturn(Optional.of(solicitud(20L, otra, EstadoSolicitud.COMPLETADA)));
         assertType(ApplicationException.Type.CONFLICT,
                 () -> service.registrar(10L, requestWithSolicitud(20L), admin));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "uq_atenciones_clinicas_solicitud, true",
+            "atenciones_clinicas.uq_atenciones_clinicas_solicitud, true",
+            "otra_restriccion, false"
+    })
+    void traduceSoloLaRestriccionUnicaDeSolicitud(String restriccion, boolean duplicadoDeSolicitud) {
+        stubAdmin();
+        Mascota mascota = mascota(10L, 101L, true);
+        when(mascotas.findByIdForUpdate(10L)).thenReturn(Optional.of(mascota));
+        when(solicitudes.findByIdForUpdate(20L))
+                .thenReturn(Optional.of(solicitud(20L, mascota, EstadoSolicitud.COMPLETADA)));
+        var error = new DataIntegrityViolationException("Restricción de integridad",
+                new ConstraintViolationException("Clave duplicada", new SQLException("Clave duplicada", "23000", 1062),
+                        restriccion));
+        when(atenciones.saveAndFlush(any(AtencionClinica.class))).thenThrow(error);
+
+        if (duplicadoDeSolicitud) {
+            assertType(ApplicationException.Type.CONFLICT,
+                    () -> service.registrar(10L, requestWithSolicitud(20L), admin));
+        } else {
+            assertSame(error, assertThrows(DataIntegrityViolationException.class,
+                    () -> service.registrar(10L, requestWithSolicitud(20L), admin)));
+        }
     }
 
     @Test
