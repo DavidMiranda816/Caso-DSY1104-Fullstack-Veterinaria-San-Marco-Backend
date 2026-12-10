@@ -2,6 +2,9 @@ package cl.veterinariasanmarcos.veterinaria_backend.model;
 
 import java.time.LocalTime;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -23,6 +26,7 @@ public class HorarioAtencion {
     private Long id;
 
     @Column(name = "dia_semana", nullable = false, unique = true)
+    @JdbcTypeCode(SqlTypes.TINYINT)
     private Integer diaSemana;
 
     @Column(name = "hora_apertura")
