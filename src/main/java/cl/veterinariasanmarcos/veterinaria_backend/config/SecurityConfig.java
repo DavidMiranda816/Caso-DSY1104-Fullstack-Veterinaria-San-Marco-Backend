@@ -209,6 +209,8 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/api/v1/usuarios", "/api/v1/usuarios/**")
                         .hasRole("ADMIN")
+                        .requestMatchers("/api/v1/compras/mercado-pago", "/api/v1/compras/mercado-pago/**")
+                        .hasRole("CLIENTE")
                         .requestMatchers(HttpMethod.GET, "/api/v1/compras/mis-compras").hasRole("CLIENTE")
                         .requestMatchers(HttpMethod.GET, "/api/v1/compras").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/compras/*").hasAnyRole("CLIENTE", "ADMIN")

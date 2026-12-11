@@ -22,6 +22,35 @@ public class CompraService {
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public CompraResponse registrar(Long usuarioId, CompraRequest request) {
 
+        if (request.medioPago() == MedioPago.MERCADO_PAGO) {
+            throw new ApplicationException(
+                ApplicationException.Type.INVALID_INPUT,
+                "Mercado Pago requiere su propio flujo de pago"
+            );
+        }
+
+
+        return registrarInternamente(usuarioId, request);
+    }
+
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public CompraResponse reservarParaMercadoPago(
+            Long usuarioId, CompraRequest request) {
+
+        if (request.medioPago() != MedioPago.MERCADO_PAGO
+                || request.claveSolicitud() == null) {
+            throw new ApplicationException(
+                ApplicationException.Type.INVALID_INPUT,
+                "Mercado Pago requiere una clave de solicitud"
+            );
+        }
+
+        return registrarInternamente(usuarioId, request);
+    }
+
+    private CompraResponse registrarInternamente(
+            Long usuarioId, CompraRequest request) {
+
         Usuario usuario = (request.claveSolicitud() == null ? usuarios.findById(usuarioId) : usuarios.bloquearParaCompra(usuarioId))
             .filter(u -> Boolean.TRUE.equals(u.getActivo()))
             .orElseThrow(() -> new ApplicationException(
