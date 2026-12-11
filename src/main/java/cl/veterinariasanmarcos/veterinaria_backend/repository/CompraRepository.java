@@ -7,6 +7,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Compra;
 
 public interface CompraRepository extends JpaRepository<Compra, Long> {
+    java.util.Optional<Compra> findByUsuarioIdAndClaveSolicitud(Long usuarioId, String claveSolicitud);
+    List<Compra> findAllByOrderByFechaDescIdDesc();
+    List<Compra> findByUsuarioIdOrderByFechaDescIdDesc(Long usuarioId);
+    java.util.Optional<Compra> findByIdAndUsuarioId(Long id, Long usuarioId);
+
     List<Compra> findByFechaGreaterThanEqual(LocalDateTime desde);
 
     List<Compra> findByFechaLessThan(LocalDateTime hastaExclusivo);
