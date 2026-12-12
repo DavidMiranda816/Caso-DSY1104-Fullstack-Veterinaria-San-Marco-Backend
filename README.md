@@ -2,7 +2,7 @@
 
 Backend del proyecto Veterinaria San Marcos, desarrollado con Spring Boot y MySQL. Permite registrar usuarios, iniciar sesión con JWT y administrar cuentas.
 
-El repositorio conserva instrucciones de despliegue para EC2 con Ubuntu. Para validar EFT en el equipo local, sigue la sección [Ejecución local para EFT](#ejecución-local-para-eft). El [frontend](https://github.com/DavidMiranda816/Veterinaria-San-Marcos-2) se mantiene en un repositorio separado.
+El repositorio conserva instrucciones de despliegue para EC2 con Ubuntu. Para validar EFT en el equipo local, sigue la sección [Ejecución local para EFT](#ejecución-local-para-eft). El [frontend](https://github.com/Charlieisd34d/Veterinaria-San-Marcos-2) se mantiene en un repositorio separado.
 
 ## Conexión con el frontend
 
@@ -131,7 +131,7 @@ Authorization: Bearer <token>
 | Historial clínico y avisos | CLIENTE sobre sus propios registros; RECEPCIONISTA y ADMIN. Escritura clínica solo para el personal. |
 | Rutas no declaradas en la configuración de seguridad | Denegadas por defecto |
 
-El reporte administrativo `GET /api/v1/reportes` devuelve las solicitudes del backend separadas por estado, compras persistidas (cantidad, monto declarado, compras agrupadas en una lista `porEstado` con `estado` y `cantidad`, y hasta cinco productos más comprados) e inventario actual (productos, unidades, categorías, ítems críticos y valorización referencial por precio de catálogo). `desde` y `hasta` son filtros opcionales inclusivos (`yyyy-MM-dd`): las solicitudes se filtran por fecha de creación y las compras por fecha de compra. El inventario representa el estado actual y no se filtra por período. Los pedidos antiguos que solo existen en `localStorage` del frontend no se incluyen. Los montos de compras se declaran por el cliente y no están verificados, por lo que no deben interpretarse como ventas confirmadas.
+El reporte administrativo `GET /api/v1/reportes` devuelve las solicitudes del backend separadas por estado, compras persistidas (cantidad, monto declarado, compras agrupadas en una lista `porEstado` con `estado` y `cantidad`, y hasta cinco productos más comprados) e inventario actual (productos, unidades, categorías, ítems críticos y valorización referencial por precio de catálogo). `desde` y `hasta` son filtros opcionales inclusivos (`yyyy-MM-dd`): las solicitudes se filtran por fecha de creación y las compras por fecha de compra. El inventario representa el estado actual y no se filtra por período. Los pedidos antiguos que solo existen en `localStorage` del frontend no se incluyen. Las compras nuevas calculan sus precios en el servidor; el estado del pedido no equivale a un pago confirmado.
 
 ### Roles y diferencias con el frontend
 
@@ -195,7 +195,7 @@ set +a
 mvn spring-boot:run
 ```
 
-En Windows también se puede iniciar con `mvn spring-boot:run`, configurando previamente las variables de entorno. Flyway aplica las migraciones V1–V14 y JPA valida la estructura al iniciar. V1–V8 cubren las tablas y cambios previos, incluidas las solicitudes, y V9–V14 agregan catálogo de servicios, agenda e historial clínico.
+En Windows también se puede iniciar con `mvn spring-boot:run`, configurando previamente las variables de entorno. Flyway aplica las migraciones V1–V19 y JPA valida la estructura al iniciar. V1–V8 cubren las tablas y cambios previos, incluidas las solicitudes, y V9–V14 agregan catálogo de servicios, agenda e historial clínico.
 
 ### Swagger y OpenAPI en vivo
 
@@ -284,3 +284,52 @@ Remove-Item Env:SOLICITUDES_TEST_DB_PASSWORD
 ```
 
 Los informes de Surefire de la ejecución local registran 18 pruebas aprobadas, sin fallos, errores ni omisiones: 3 de persistencia de solicitudes, 4 de concurrencia y 11 de persistencia clínica. El E2E comprobó los flujos de citas y clínica con el frontend mediante navegador y API. La matriz E2E se limita a los casos ejecutados con datos sintéticos. La entrega de correo y la validación de funciones comerciales quedan fuera de ese resultado.
+
+
+## Mercado Pago — pruebas EFT
+
+Usa exclusivamente una base MySQL aislada de pruebas con migraciones V1–V19 revisadas. Flyway puede aplicar migraciones incluso con Mercado Pago deshabilitado. Configura DB_URL, DB_USERNAME, DB_PASSWORD y JWT_SECRET en el .env de pruebas y CORS_ALLOWED_ORIGINS con el origen exacto del frontend. Verifica la base y el puerto antes de iniciar.
+
+En Bash, desde la raíz del backend:
+
+```bash
+set -a
+source .env
+set +a
+read -rsp "Access Token de prueba: " MERCADO_PAGO_ACCESS_TOKEN
+echo
+export MERCADO_PAGO_ACCESS_TOKEN
+read -rp "ID del vendedor de prueba: " MERCADO_PAGO_TEST_USER_ID
+export MERCADO_PAGO_TEST_USER_ID
+mvn spring-boot:run -Dspring-boot.run.arguments="--mercado-pago.enabled=true --mercado-pago.sincronizacion.enabled=true"
+```
+
+Solicita el token y el ID del vendedor de prueba por privado. El comprador es otra cuenta de prueba. El token debe ingresarse nuevamente en otra sesión. No subir credenciales a Git ni usar pagos reales. En el frontend habilita VITE_MERCADO_PAGO_ENABLED=true.
+
+### Arquitectura y Swagger
+
+MercadoPagoController recibe solicitudes autenticadas; MercadoPagoService coordina MercadoPagoClient y MercadoPagoPersistenciaService, que gestiona reservas y transacciones mediante CompraService y repositorios JPA. La sincronización consulta periódicamente órdenes pendientes.
+
+Abre /swagger-ui/index.html, inicia sesión mediante POST /api/v1/auth/login y autoriza con el JWT de CLIENTE. Con Mercado Pago habilitado:
+
+| Método | Ruta | Operación |
+| --- | --- | --- |
+| POST | /api/v1/compras/mercado-pago | Crear orden (201) |
+| GET | /api/v1/compras/mercado-pago/{compraId} | Consultar estado |
+| POST | /api/v1/compras/mercado-pago/{compraId}/cancelar | Cancelar orden pendiente |
+
+Ejemplo (usa un producto disponible y un UUID nuevo por compra distinta):
+
+```json
+{"medioPago":"MERCADO_PAGO","claveSolicitud":"550e8400-e29b-41d4-a716-446655440000","detalles":[{"productoId":"5","cantidad":1}]}
+```
+
+Abre checkoutUrl con el comprador de prueba y consulta el estado tras pagar. Se valida propiedad, cantidades, stock, idempotencia y total oficial en CLP. El pago confirmado deja pagos_mercado_pago en PAGADA y compras.estado_pago en PAGADO; el pedido puede seguir PENDIENTE de entrega. El stock se reserva al crear y no se descuenta nuevamente al pagar. La cancelación confirmada libera la reserva una sola vez.
+
+Pruebas unitarias:
+
+```bash
+mvn test -Dtest='MercadoPago*Test,CompraServiceTest' -Dmercado-pago.enabled=false -Dmercado-pago.sincronizacion.enabled=false
+```
+
+Antes del merge se aprobaron 49 pruebas de esta selección y 294 de la suite completa, con 18 omitidas y sin fallos ni errores. Se confirmó una compra simulada de $7.800. Revalidar main antes del despliegue. La sincronización usa consultas periódicas, no webhooks; las órdenes sin identificador remoto requieren reintento con la misma clave. No habilitar pagos reales sin revisar estos límites.
