@@ -333,3 +333,8 @@ mvn test -Dtest='MercadoPago*Test,CompraServiceTest' -Dmercado-pago.enabled=fals
 ```
 
 Antes del merge se aprobaron 49 pruebas de esta selección y 294 de la suite completa, con 18 omitidas y sin fallos ni errores. Se confirmó una compra simulada de $7.800. Revalidar main antes del despliegue. La sincronización usa consultas periódicas, no webhooks; las órdenes sin identificador remoto requieren reintento con la misma clave. No habilitar pagos reales sin revisar estos límites.
+
+### Documentación técnica del proyecto
+
+- Video presentación del proyecto por cada integrante: https://drive.google.com/drive/folders/1cAyYLTVNwv6xSEQ1n-VxNnQa6wR9nnEY?usp=drive_link
+- Documentacion y carpeta del proyecto: https://drive.google.com/drive/folders/1oSNjotZyatbSU6T7p3fspve0Uem-BSEX?usp=drive_link
