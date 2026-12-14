@@ -118,7 +118,7 @@ Authorization: Bearer <token>
 | `POST /api/v1/usuarios`, `GET /api/v1/usuarios`, `GET /api/v1/usuarios/{id}` | `ADMIN` |
 | `DELETE /api/v1/usuarios/{id}` | `ADMIN`; archiva el perfil y anonimiza la cuenta sin borrar su historial |
 | `PUT /api/v1/usuarios/{id}`, `PATCH /api/v1/usuarios/{id}/desactivar` | `ADMIN` |
-| `PUT /api/v1/usuarios/{id}` con `rol` | `ADMIN`; acepta `ADMIN`, `RECEPCIONISTA` o `CLIENTE`. Si se omite, conserva el rol. |
+| `PUT /api/v1/usuarios/{id}` con `rol` | `ADMIN`; acepta `ADMIN`, `VENDEDOR`, `ENCARGADO`, `CLIENTE` y `RECEPCIONISTA`. Si se omite, conserva el rol. |
 | `GET /api/v1/productos/criticos` | `ADMIN`; productos con stock ≤ 15, del menor al mayor |
 | `GET /api/v1/reportes` | `ADMIN`; indicadores del backend, con filtro opcional de fechas |
 | `GET /api/v1/productos`, `GET /api/v1/productos/{id}` | Público |
@@ -140,7 +140,7 @@ El reporte administrativo `GET /api/v1/reportes` devuelve las solicitudes del ba
 | `ADMIN` | Gestiona usuarios, asigna roles y administra productos y categorías. |
 | `RECEPCIONISTA` | Identificador backend para Recepcionista/Operador. Gestiona estados de citas y atenciones clínicas; carece de acceso a la administración de usuarios y a la escritura del catálogo. |
 | `CLIENTE` | Identificador canónico del dueño/cliente. Crea citas y consulta sus propias solicitudes, mascotas e historial clínico. |
-| `VENDEDOR`, `ENCARGADO` | Roles heredados de otro proyecto; se conservan en la base de datos, pero no se pueden asignar mediante la edición de usuarios ni reciben permisos sobre rutas no declaradas. |
+| `VENDEDOR`, `ENCARGADO` | Perfiles de Kaiju asignables por un administrador. Pueden consultar su sesión y acceder a las rutas públicas y a las que solo requieren autenticación. |
 
 La autorización usa el estado y rol actuales de la cuenta en la base de datos, no los roles incluidos en un JWT anterior. Por eso una cuenta desactivada recibe `401` y un cambio de rol tiene efecto inmediato en las rutas protegidas. El registro público siempre crea `CLIENTE`; el endpoint administrativo crea `ADMIN`.
 
@@ -154,7 +154,7 @@ El registro público no requiere autenticación. Si Postman conserva un token in
 
 [Kaiju Inventory](https://github.com/DavidMiranda816/Caso_DSY1105_Aplicaciones_Moviles_KAIJU) usa esta misma API. Enviando el JWT de un administrador a `POST /api/v1/usuarios`, puede crear cuentas con `rol` igual a `ADMIN`, `VENDEDOR` o `ENCARGADO`. Ambas aplicaciones pueden usar `DELETE /api/v1/usuarios/{id}` para archivar el perfil original, anonimizar la cuenta y conservar compras y solicitudes; `PATCH /api/v1/usuarios/{id}/desactivar` sigue disponible para conservar el perfil y bloquear el acceso. La migración V2 habilita los dos últimos roles. El registro público de Veterinaria sigue asignando `CLIENTE`.
 
-Kaiju usa `PUT /api/v1/usuarios/{id}` para editar el nombre y el correo y `PATCH /api/v1/usuarios/{id}/desactivar` para dar de baja la cuenta. Una cuenta desactivada sale del listado de cuentas activas de Kaiju y pierde el acceso. El borrado con `DELETE` archiva el perfil y anonimiza la cuenta, pero conserva las compras y solicitudes vinculadas.
+Kaiju usa `PUT /api/v1/usuarios/{id}` para editar nombre, correo y, opcionalmente, rol. Usa `PATCH /api/v1/usuarios/{id}/desactivar` para dar de baja la cuenta. La cuenta desactivada pierde el acceso y `GET /api/v1/usuarios` sigue devolviéndola con `activo: false` para que el cliente pueda filtrar el listado. El borrado con `DELETE` archiva el perfil y anonimiza la cuenta, pero conserva las compras y solicitudes vinculadas.
 
 ## Primer administrador
 

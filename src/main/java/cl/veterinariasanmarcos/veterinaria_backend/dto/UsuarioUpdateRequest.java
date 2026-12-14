@@ -25,9 +25,9 @@ public class UsuarioUpdateRequest {
             requiredMode = Schema.RequiredMode.REQUIRED)
     private String correo;
 
-    @Pattern(regexp = "ADMIN|RECEPCIONISTA|CLIENTE")
-    @Schema(description = "Rol a asignar. Si se omite, conserva el rol actual.",
-            allowableValues = {"ADMIN", "RECEPCIONISTA", "CLIENTE"},
+    @Pattern(regexp = "ADMIN|VENDEDOR|ENCARGADO|CLIENTE|RECEPCIONISTA")
+    @Schema(description = "Rol a asignar. Si se omite o es null, conserva el rol actual.",
+            allowableValues = {"ADMIN", "VENDEDOR", "ENCARGADO", "CLIENTE", "RECEPCIONISTA"},
             example = "RECEPCIONISTA")
     private String rol;
 }

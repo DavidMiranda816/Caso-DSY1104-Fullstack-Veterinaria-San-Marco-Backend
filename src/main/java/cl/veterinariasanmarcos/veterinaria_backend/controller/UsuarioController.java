@@ -106,8 +106,8 @@ public class UsuarioController {
     @PutMapping("/{id}")
     @Operation(
             summary = "Actualizar un usuario y, opcionalmente, su rol",
-            description = "Actualiza nombre y correo; el rol es opcional y solo "
-                    + "acepta ADMIN, RECEPCIONISTA o CLIENTE.")
+            description = "Actualiza nombre y correo. El rol es opcional. "
+                    + "Si se omite o es null, conserva el rol actual.")
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",

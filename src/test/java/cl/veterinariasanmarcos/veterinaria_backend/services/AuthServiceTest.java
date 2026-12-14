@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -104,6 +105,21 @@ class AuthServiceTest {
         var respuesta = authService.registrarUsuarioKaiju(request);
         assertEquals(rol.name(), respuesta.getRol());
         assertTrue(respuesta.getActivo());
+    }
+
+    @Test
+    void altaKaijuRechazaCorreoDuplicadoSinGuardar() {
+        when(usuarioRepository.existsByCorreoIgnoreCase("ocupado@example.com")).thenReturn(true);
+        var request = new UsuarioAltaRequest();
+        request.setNombre("Usuario");
+        request.setCorreo("OCUPADO@example.com");
+        request.setRol(UsuarioAltaRequest.RolKaiju.ENCARGADO);
+
+        var error = assertThrows(ApplicationException.class,
+                () -> authService.registrarUsuarioKaiju(request));
+
+        assertEquals(ApplicationException.Type.CONFLICT, error.getType());
+        verify(usuarioRepository, never()).saveAndFlush(any(Usuario.class));
     }
 
     @Test

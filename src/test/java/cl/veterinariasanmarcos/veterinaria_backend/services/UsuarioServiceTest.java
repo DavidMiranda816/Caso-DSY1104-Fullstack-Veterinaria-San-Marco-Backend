@@ -5,21 +5,31 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+
+import javax.crypto.spec.SecretKeySpec;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import cl.veterinariasanmarcos.veterinaria_backend.config.SecurityConfig;
+import cl.veterinariasanmarcos.veterinaria_backend.dto.LoginRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioResponse;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioUpdateRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
@@ -86,29 +96,52 @@ class UsuarioServiceTest {
         assertEquals(ApplicationException.Type.NOT_FOUND, exception.getType());
     }
 
-    @Test
-    void actualizarPuedeAsignarRolRecepcionista() {
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "VENDEDOR", "ENCARGADO", "CLIENTE", "RECEPCIONISTA"})
+    void actualizarGuardaRolYElSiguienteLoginLoIncluyeEnElPerfilYJwt(String rol) {
+        String correo = "usuario@example.com";
+        String entrada = UUID.randomUUID().toString();
+        String hashSimulado = UUID.randomUUID().toString();
         Usuario usuario = Usuario.builder()
                 .id(17L)
                 .nombre("Usuario")
-                .correo("usuario@example.com")
-                .rol("CLIENTE")
+                .correo(correo)
+                .rol("ADMIN".equals(rol) ? "VENDEDOR" : "ADMIN")
                 .activo(true)
+                .passwordHash(hashSimulado)
                 .build();
         when(usuarioRepository.findById(17L)).thenReturn(Optional.of(usuario));
-        when(usuarioRepository.findByCorreoIgnoreCase("recepcion@example.com"))
-                .thenReturn(Optional.empty());
+        when(usuarioRepository.findByCorreoIgnoreCase(correo)).thenReturn(Optional.of(usuario));
         when(usuarioRepository.saveAndFlush(any(Usuario.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+        when(passwordEncoder.matches(entrada, hashSimulado)).thenReturn(true);
+        var seguridad = new SecurityConfig();
+        var clave = new SecretKeySpec(SecureRandom.getSeed(32), "HmacSHA256");
+        var authService = new AuthService(usuarioRepository, new UsuarioMapper(), passwordEncoder,
+                new JwtService(seguridad.jwtEncoder(clave), "test-usuarios", 3600));
 
         UsuarioUpdateRequest request = new UsuarioUpdateRequest();
-        request.setNombre("Recepcionista");
-        request.setCorreo("recepcion@example.com");
-        request.setRol("RECEPCIONISTA");
+        request.setNombre("  Usuario actualizado  ");
+        request.setCorreo("USUARIO@example.com");
+        request.setRol(rol);
 
         UsuarioResponse response = usuarioService.actualizar(17L, request);
 
-        assertEquals("RECEPCIONISTA", response.getRol());
+        var guardado = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository).saveAndFlush(guardado.capture());
+        assertEquals(rol, guardado.getValue().getRol());
+        assertEquals("Usuario actualizado", response.getNombre());
+        assertEquals(correo, response.getCorreo());
+        assertEquals(rol, response.getRol());
+
+        var login = new LoginRequest();
+        login.setCorreo(correo);
+        login.setPassword(entrada);
+        var sesion = authService.login(login);
+        var jwt = seguridad.jwtDecoder(clave, "test-usuarios").decode(sesion.getToken());
+
+        assertEquals(rol, sesion.getUsuario().getRol());
+        assertEquals(List.of(rol), jwt.getClaimAsStringList("roles"));
     }
 
     @Test
@@ -133,6 +166,59 @@ class UsuarioServiceTest {
         UsuarioResponse response = usuarioService.actualizar(17L, request);
 
         assertEquals("VENDEDOR", response.getRol());
+        verify(usuarioRepository).saveAndFlush(usuario);
+    }
+
+    @Test
+    void actualizarConCorreoDeOtraCuentaDevuelveConflictoSinGuardar() {
+        Usuario usuario = Usuario.builder().id(17L).rol("VENDEDOR").build();
+        when(usuarioRepository.findById(17L)).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.findByCorreoIgnoreCase("ocupado@example.com"))
+                .thenReturn(Optional.of(Usuario.builder().id(18L).build()));
+        var request = new UsuarioUpdateRequest();
+        request.setNombre("Usuario actualizado");
+        request.setCorreo("OCUPADO@example.com");
+        request.setRol("ENCARGADO");
+
+        var error = assertThrows(ApplicationException.class,
+                () -> usuarioService.actualizar(17L, request));
+
+        assertEquals(ApplicationException.Type.CONFLICT, error.getType());
+        assertEquals("VENDEDOR", usuario.getRol());
+        verify(usuarioRepository, never()).saveAndFlush(any(Usuario.class));
+    }
+
+    @Test
+    void actualizarUsuarioInexistenteDevuelveNoEncontrado() {
+        when(usuarioRepository.findById(404L)).thenReturn(Optional.empty());
+
+        var error = assertThrows(ApplicationException.class,
+                () -> usuarioService.actualizar(404L, new UsuarioUpdateRequest()));
+
+        assertEquals(ApplicationException.Type.NOT_FOUND, error.getType());
+        verify(usuarioRepository, never()).saveAndFlush(any(Usuario.class));
+    }
+
+    @Test
+    void desactivarPropiaCuentaDevuelveConflictoSinAccederAlRepositorio() {
+        var error = assertThrows(ApplicationException.class,
+                () -> usuarioService.desactivar(17L, "17"));
+
+        assertEquals(ApplicationException.Type.CONFLICT, error.getType());
+        verifyNoInteractions(usuarioRepository);
+    }
+
+    @Test
+    void desactivarOtraCuentaGuardaElEstadoSinEliminarla() {
+        Usuario usuario = Usuario.builder().id(17L).activo(true).build();
+        when(usuarioRepository.findById(17L)).thenReturn(Optional.of(usuario));
+
+        usuarioService.desactivar(17L, "20");
+
+        assertFalse(usuario.getActivo());
+        assertFalse(usuario.isEliminado());
+        verify(usuarioRepository).saveAndFlush(usuario);
+        verifyNoInteractions(historialUsuarioRepository);
     }
 
     @Test

@@ -3,10 +3,13 @@ package cl.veterinariasanmarcos.veterinaria_backend.config;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -17,6 +20,9 @@ import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -37,6 +43,7 @@ import cl.veterinariasanmarcos.veterinaria_backend.controller.UsuarioController;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.AdministradorRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioAltaRequest;
 import cl.veterinariasanmarcos.veterinaria_backend.dto.UsuarioResponse;
+import cl.veterinariasanmarcos.veterinaria_backend.exception.ApplicationException;
 import cl.veterinariasanmarcos.veterinaria_backend.model.Usuario;
 import cl.veterinariasanmarcos.veterinaria_backend.repository.UsuarioRepository;
 import cl.veterinariasanmarcos.veterinaria_backend.services.AuthService;
@@ -45,12 +52,17 @@ import cl.veterinariasanmarcos.veterinaria_backend.services.UsuarioService;
 @WebMvcTest(controllers = {AuthController.class, UsuarioController.class})
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = {
+        "spring.flyway.enabled=false",
         "app.jwt.secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "app.jwt.issuer=test-issuer",
         "app.jwt.duration-seconds=3600",
         "app.cors.allowed-origins=http://localhost"
 })
 class AdminAuthorizationHttpTest {
+
+    private static final String EDICION_SIN_ROL = """
+            {"nombre":"Usuario actualizado","correo":"usuario@example.com"}
+            """;
 
     @Autowired
     private MockMvc mockMvc;
@@ -109,7 +121,7 @@ class AdminAuthorizationHttpTest {
                         .header("Authorization", "Bearer " + token("7", "ADMIN", 60)))
                 .andExpect(status().isNoContent());
 
-        org.mockito.Mockito.verify(usuarioService).eliminar(2L);
+        verify(usuarioService).eliminar(2L);
     }
 
     @Test
@@ -163,38 +175,51 @@ class AdminAuthorizationHttpTest {
                 .andExpect(status().isCreated());
     }
 
-    @Test
-    void activeAdminCreatesKaijuUserWithRequestedRole() throws Exception {
+    @ParameterizedTest
+    @EnumSource(UsuarioAltaRequest.RolKaiju.class)
+    void activeAdminCreatesKaijuUserWithRequestedRole(UsuarioAltaRequest.RolKaiju role)
+            throws Exception {
         when(usuarioRepository.findById(7L))
                 .thenReturn(Optional.of(usuario(7L, "ADMIN", true)));
         when(authService.registrarUsuarioKaiju(any(UsuarioAltaRequest.class)))
-                .thenReturn(UsuarioResponse.builder().id(12L).rol("VENDEDOR").build());
+                .thenReturn(UsuarioResponse.builder().id(12L).rol(role.name()).build());
 
         mockMvc.perform(post("/api/v1/usuarios")
-                        .header("Authorization", "Bearer " + token("7", "ADMIN", 60))
+                        .header("Authorization", "Bearer " + token("7", "ADMIN", 3600))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(altaKaiju("VENDEDOR")))
+                        .content(altaKaiju(role.name())))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.rol").value("VENDEDOR"));
+                .andExpect(jsonPath("$.rol").value(role.name()));
 
-        var solicitud = org.mockito.ArgumentCaptor.forClass(UsuarioAltaRequest.class);
-        org.mockito.Mockito.verify(authService).registrarUsuarioKaiju(solicitud.capture());
-        org.junit.jupiter.api.Assertions.assertEquals(
-                UsuarioAltaRequest.RolKaiju.VENDEDOR, solicitud.getValue().getRol());
+        verify(authService).registrarUsuarioKaiju(argThat(request -> request.getRol() == role));
     }
 
-    @Test
-    void nonAdminCannotCreateKaijuUsers() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"VENDEDOR", "ENCARGADO"})
+    void kaijuProfilesCannotManageUsersEvenWithAnOldAdminClaim(String role) throws Exception {
         when(usuarioRepository.findById(8L))
-                .thenReturn(Optional.of(usuario(8L, "ENCARGADO", true)));
+                .thenReturn(Optional.of(usuario(8L, role, true)));
+        String bearer = "Bearer " + token("8", "ADMIN", 3600);
 
         mockMvc.perform(post("/api/v1/usuarios")
-                        .header("Authorization", "Bearer " + token("8", "ENCARGADO", 60))
+                        .header("Authorization", bearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(altaKaiju("VENDEDOR")))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/auth/admin/registro")
+                        .header("Authorization", bearer))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/usuarios").header("Authorization", bearer))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/usuarios/2")
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(EDICION_SIN_ROL))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/v1/usuarios/2/desactivar").header("Authorization", bearer))
+                .andExpect(status().isForbidden());
 
-        verifyNoInteractions(authService);
+        verifyNoInteractions(authService, usuarioService);
     }
 
     @Test
@@ -240,77 +265,140 @@ class AdminAuthorizationHttpTest {
                 .andExpect(status().isOk());
     }
 
-    @Test
-    void authenticatedNonAdminIsDeniedFromUserManagement() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"CLIENTE", "RECEPCIONISTA"})
+    void veterinaryProfilesCannotManageUsers(String role) throws Exception {
         when(usuarioRepository.findById(8L))
-                .thenReturn(Optional.of(usuario(8L, "RECEPCIONISTA", true)));
+                .thenReturn(Optional.of(usuario(8L, role, true)));
 
         mockMvc.perform(get("/api/v1/usuarios")
-                        .header("Authorization", "Bearer " + token("8", "ADMIN", 60)))
+                        .header("Authorization", "Bearer " + token("8", role, 3600)))
                 .andExpect(status().isForbidden());
 
         verifyNoInteractions(usuarioService);
     }
 
-    @Test
-    void adminCanAssignCanonicalRoleToUser() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "VENDEDOR", "ENCARGADO", "CLIENTE", "RECEPCIONISTA"})
+    void adminCanAssignCanonicalRoleToUser(String role) throws Exception {
         when(usuarioRepository.findById(7L))
                 .thenReturn(Optional.of(usuario(7L, "ADMIN", true)));
         when(usuarioService.actualizar(eq(2L), any()))
-                .thenReturn(UsuarioResponse.builder()
-                        .id(2L)
-                        .nombre("Recepcionista")
-                        .correo("recepcion@example.com")
-                        .rol("RECEPCIONISTA")
-                        .activo(true)
-                        .build());
+                .thenReturn(UsuarioResponse.builder().id(2L).rol(role).build());
 
         mockMvc.perform(put("/api/v1/usuarios/2")
-                        .header("Authorization", "Bearer " + token("7", "ADMIN", 60))
+                        .header("Authorization", "Bearer " + token("7", "VENDEDOR", 3600))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "nombre": "Recepcionista",
-                                  "correo": "recepcion@example.com",
-                                  "rol": "RECEPCIONISTA"
-                                }
-                                """))
+                        .content(edicionConRol(role)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.rol").value("RECEPCIONISTA"));
+                .andExpect(jsonPath("$.rol").value(role));
 
-        org.mockito.Mockito.verify(usuarioService).actualizar(
-                eq(2L),
-                argThat(request -> "RECEPCIONISTA".equals(request.getRol())));
+        verify(usuarioService).actualizar(eq(2L), argThat(request -> role.equals(request.getRol())));
     }
 
-    @Test
-    void adminCannotAssignLegacyRoleThroughUserUpdate() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMINISTRADOR", "ENCARGADO_INVENTARIO", "vendedor", ""})
+    void adminCannotAssignInvalidRoleThroughUserUpdate(String role) throws Exception {
         when(usuarioRepository.findById(7L))
                 .thenReturn(Optional.of(usuario(7L, "ADMIN", true)));
 
         mockMvc.perform(put("/api/v1/usuarios/2")
-                        .header("Authorization", "Bearer " + token("7", "ADMIN", 60))
+                        .header("Authorization", "Bearer " + token("7", "ADMIN", 3600))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "nombre": "Usuario",
-                                  "correo": "usuario@example.com",
-                                  "rol": "VENDEDOR"
-                                }
-                                """))
+                        .content(edicionConRol(role)))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(usuarioService);
     }
 
     @Test
-    void disabledAccountReceivesUnauthorized() throws Exception {
-        when(usuarioRepository.findById(9L))
-                .thenReturn(Optional.of(usuario(9L, "ADMIN", false)));
+    void adminCanEditWithoutSendingRole() throws Exception {
+        when(usuarioRepository.findById(7L))
+                .thenReturn(Optional.of(usuario(7L, "ADMIN", true)));
+        when(usuarioService.actualizar(eq(2L), any()))
+                .thenReturn(UsuarioResponse.builder().id(2L).rol("ENCARGADO").build());
 
-        mockMvc.perform(get("/api/v1/auth/me")
-                        .header("Authorization", "Bearer " + token("9", "ADMIN", 60)))
+        mockMvc.perform(put("/api/v1/usuarios/2")
+                        .header("Authorization", "Bearer " + token("7", "ADMIN", 3600))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(EDICION_SIN_ROL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rol").value("ENCARGADO"));
+
+        verify(usuarioService).actualizar(eq(2L), argThat(request -> request.getRol() == null));
+    }
+
+    @Test
+    void userUpdateReturnsConflictForDuplicateEmail() throws Exception {
+        when(usuarioRepository.findById(7L))
+                .thenReturn(Optional.of(usuario(7L, "ADMIN", true)));
+        when(usuarioService.actualizar(eq(2L), any()))
+                .thenThrow(new ApplicationException(ApplicationException.Type.CONFLICT,
+                        "El correo ya está registrado"));
+
+        mockMvc.perform(put("/api/v1/usuarios/2")
+                        .header("Authorization", "Bearer " + token("7", "ADMIN", 3600))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(EDICION_SIN_ROL))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value("El correo ya está registrado"));
+    }
+
+    @Test
+    void updatingMissingUserReturnsNotFound() throws Exception {
+        when(usuarioRepository.findById(7L))
+                .thenReturn(Optional.of(usuario(7L, "ADMIN", true)));
+        when(usuarioService.actualizar(eq(404L), any()))
+                .thenThrow(new ApplicationException(ApplicationException.Type.NOT_FOUND,
+                        "Usuario no encontrado"));
+
+        mockMvc.perform(put("/api/v1/usuarios/404")
+                        .header("Authorization", "Bearer " + token("7", "ADMIN", 3600))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(EDICION_SIN_ROL))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void activeAdminCanDeactivateAnotherAccount() throws Exception {
+        when(usuarioRepository.findById(7L))
+                .thenReturn(Optional.of(usuario(7L, "ADMIN", true)));
+
+        mockMvc.perform(patch("/api/v1/usuarios/2/desactivar")
+                        .header("Authorization", "Bearer " + token("7", "ADMIN", 3600)))
+                .andExpect(status().isNoContent());
+
+        verify(usuarioService).desactivar(2L, "7");
+    }
+
+    @Test
+    void adminCannotDeactivateOwnAccount() throws Exception {
+        when(usuarioRepository.findById(7L))
+                .thenReturn(Optional.of(usuario(7L, "ADMIN", true)));
+        doThrow(new ApplicationException(ApplicationException.Type.CONFLICT,
+                "No puedes desactivar tu propia cuenta"))
+                .when(usuarioService).desactivar(7L, "7");
+
+        mockMvc.perform(patch("/api/v1/usuarios/7/desactivar")
+                        .header("Authorization", "Bearer " + token("7", "ADMIN", 3600)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value("No puedes desactivar tu propia cuenta"));
+    }
+
+    @Test
+    void existingTokenReceivesUnauthorizedAfterAccountIsDisabled() throws Exception {
+        when(usuarioRepository.findById(9L))
+                .thenReturn(Optional.of(usuario(9L, "ADMIN", true)),
+                        Optional.of(usuario(9L, "ADMIN", false)));
+        when(usuarioService.listarUsuarios()).thenReturn(List.of());
+        String bearer = "Bearer " + token("9", "ADMIN", 3600);
+
+        mockMvc.perform(get("/api/v1/usuarios").header("Authorization", bearer))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/usuarios").header("Authorization", bearer))
                 .andExpect(status().isUnauthorized());
+
+        verify(usuarioService).listarUsuarios();
     }
 
     @Test
@@ -318,6 +406,12 @@ class AdminAuthorizationHttpTest {
         mockMvc.perform(get("/api/v1/auth/me")
                         .header("Authorization", "Bearer " + token("10", "ADMIN", -60)))
                 .andExpect(status().isUnauthorized());
+    }
+
+    private String edicionConRol(String role) {
+        return """
+                {"nombre":"Usuario actualizado","correo":"usuario@example.com","rol":"%s"}
+                """.formatted(role);
     }
 
     private Usuario usuario(Long id, String rol, boolean activo) {
